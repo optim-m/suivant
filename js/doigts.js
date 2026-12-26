@@ -101,21 +101,29 @@
     }
   };
 
-  /* ---------- ni loupe, ni sélection ----------
-     « user-select: none » ne suffit pas : un double toucher tenu ouvre la loupe. Le second toucher, s'il ne fait pas vibrer, est retiré au système. */
-  let tapT = -1e9, tapX = 0, tapY = 0, dep = null; const champ = c => !!(c && c.closest && c.closest('textarea,input[type=range]'));
+  /* ---------- ni loupe, ni sélection, ni barre d'édition ----------
+     « user-select: none » ne suffit pas : un double toucher tenu ouvre la loupe. Le système ne garde que ce qui lui sert ici : défiler, cliquer, faire vibrer. */
+  let tapT = -1e9, tapX = 0, tapY = 0, tapB = null; const poses = new Map(), champ = c => !!(c && c.closest && c.closest('textarea.ouvert,input[type=range]'));
   const elem = e => e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
   doc.addEventListener('touchstart', e => {
-    const t = e.changedTouches[0], c = elem(e), a = t_(); if (!t || !c || champ(c)) { dep = null; return; }
-    const v = c.closest('.voile'), direct = v && v.classList.contains('direct') && vibre && INTER;
-    dep = { x: t.clientX, y: t.clientY, t: a, b: null }; if (e.touches.length > 1) return;
-    if (a - tapT < 500 && Math.hypot(t.clientX - tapX, t.clientY - tapY) < 44 && !direct && e.cancelable) { e.preventDefault(); const b = c.closest('button'); if (b && !b._doigts) dep.b = b; }
+    const t = e.changedTouches[0], c = elem(e), a = t_(), n = e.touches.length; if (n === e.changedTouches.length) poses.clear(); if (!t || !c) return;
+    if (n > 2 && e.cancelable) e.preventDefault(); if (c.closest('textarea.ouvert')) return;
+    const b = c.closest('button,.fond'), clic = b && !b._doigts ? b : null, v = c.closest('.voile'), direct = v && v.classList.contains('direct') && vibre && INTER, d = { x: t.clientX, y: t.clientY, t: a, b: null, c: b }; poses.set(t.identifier, d);
+    const encore = a - tapT < 500 && Math.hypot(t.clientX - tapX, t.clientY - tapY) < 44, vide = !c.closest('button,.fond,#panneau,#fcorps,#carte,#fin');      // vide : rien à défiler ni à cliquer
+    if (e.cancelable && (n > 2 || !direct && (encore || vide || n > 1 && (clic || !c.closest('#panneau,#fcorps'))))) { e.preventDefault(); d.b = encore && b && tapB && b !== tapB && b.parentNode !== tapB.parentNode ? null : clic; }      // le deuxième doigt peut encore faire défiler ; le second toucher d'une rafale ne vaut pas pour ce qui vient de s'ouvrir dessous
   }, { capture: true, passive: false });
   doc.addEventListener('touchend', e => {
-    const t = e.changedTouches[0]; if (!dep || !t) return; const d = dep, a = t_(); dep = null;
+    const t = e.changedTouches[0], d = t && poses.get(t.identifier), a = t_(); if (!d) return; poses.delete(t.identifier);
     if (Math.hypot(t.clientX - d.x, t.clientY - d.y) > 12) { tapT = -1e9; return; }
-    tapT = a - d.t > 450 ? -1e9 : a; tapX = t.clientX; tapY = t.clientY; if (d.b && d.b.isConnected) d.b.click();      // le système ne donnera pas ce clic : on le donne
+    tapT = a - d.t > 450 ? -1e9 : a; tapX = t.clientX; tapY = t.clientY; tapB = d.c; if (d.b && d.b.getClientRects().length) d.b.click();      // le système ne donnera pas ce clic : on le donne, si le bouton est toujours affiché
   }, { capture: true, passive: true });
+  /* La barre « Annuler, Couper, Copier, Coller » d'iOS sort sous trois doigts dès que la page a une saisie à annuler. Rien n'est donc saisi par le système :
+     le texte collé est posé par le jeu, ce qui ne laisse pas d'étape à annuler. */
+  const ecrire = (c, s) => { c.value = s || ''; c.dispatchEvent(new Event('colle')); };
+  const saisie = e => e.target && e.target.tagName === 'TEXTAREA' && !e.target.readOnly ? e.target : null;
+  doc.addEventListener('paste', e => { const c = saisie(e); e.preventDefault(); if (c && e.clipboardData) ecrire(c, e.clipboardData.getData('text/plain')); }, true);
+  doc.addEventListener('beforeinput', e => { const c = saisie(e); e.preventDefault(); if (c && /Paste|Drop|Replacement/.test(e.inputType)) ecrire(c, e.data || e.dataTransfer && e.dataTransfer.getData('text/plain')); }, true);
+  for (const n of ['cut', 'drop', 'dragstart']) doc.addEventListener(n, e => e.preventDefault(), true);
   doc.addEventListener('selectstart', e => { if (!champ(elem(e))) e.preventDefault(); });
   doc.addEventListener('contextmenu', e => { if (!champ(elem(e))) e.preventDefault(); });
   doc.addEventListener('gesturestart', e => e.preventDefault()); doc.addEventListener('dblclick', e => { if (!champ(elem(e))) e.preventDefault(); }, { passive: false });

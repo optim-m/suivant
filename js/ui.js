@@ -9,7 +9,7 @@
   /* ---------- petits outils ---------- */
   /* La police n'a pas tous les exposants : on les écrit en <sup>. */
   const EX = { '⁻': '-', '⁰': 0, '¹': 1, '²': 2, '³': 3, '⁴': 4, '⁵': 5, '⁶': 6, '⁷': 7, '⁸': 8, '⁹': 9 }, REX = /[⁰¹²³⁴-⁹⁻]+/;
-  const typo = s => String(s).replace(/ ([:»%])/g, '\u00a0$1').replace(/ ([;?!])/g, NB + '$1').replace(/« /g, '«\u00a0').replace(/([−+×]) (?=\d)/g, '$1' + NB).replace(/(\d) (min|h|s|j|ans|mois|jours|m|kg|K|usagers|articles)(?![\wéèà])/g, '$1\u00a0$2').replace(/(\d) (?=\d)/g, '$1' + NB).replace(/\b(M\.|Mme|An|Article) /g, '$1\u00a0');
+  const typo = s => String(s).replace(/ ([:»%])/g, '\u00a0$1').replace(/ ([;?!])/g, NB + '$1').replace(/« /g, '«\u00a0').replace(/([−+×]) (?=\d)/g, '$1' + NB).replace(/(\d) (min|h|s|j|ans|mois|jours|m|kg|K|usagers|articles|arrivées?|admises|services|secondes?|galaxies|milliards|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)(?![\wéèà])/g, '$1\u00a0$2').replace(/(\d) (?=\d)/g, '$1' + NB).replace(/(^|[ \u00a0(])(de|[àÀ]|sur|par|le|en) (?=\d)/g, '$1$2\u00a0').replace(/(\d) (à|sur) ?(?=[\u00a0\d])/g, '$1\u00a0$2').replace(/: (?!\d+\u00a0sur)(?=\d)/g, ':\u00a0').replace(/([a-zà-ÿ]) (?=[−+×][\u202f\d])/g, '$1\u00a0').replace(/([Tt]emps) (?=mort|gagné)/g, '$1\u00a0').replace(/([.?!] )(Il|Elle|On|Un|Une|Le|La|Les|Ce|Des) /g, '$1$2\u00a0').replace(/\b(M\.|Mme|An|Article) /g, '$1\u00a0');
   /* Le texte d'un bouton vit dans son propre élément : le récrire ne retire pas ce que le doigt touche. */
   const dans = b => { if (b.tagName !== 'BUTTON') return b; if (!b._ct) { const c = b._ct = document.createElement('span'); c.className = 'ct'; for (const n of [...b.childNodes]) if (n !== b._voile) c.append(n); b.prepend(c); } return b._ct; };
   const html = (b, h) => { if (b._h !== h) { b._h = h; dans(b).innerHTML = sup(h); } };
@@ -40,8 +40,8 @@
 
   /* ---------- journal ---------- */
   function ligne(l) {
-    const p = el('p', (l.c || '') + ' neuf'); pose(p, l.x); E.log.appendChild(p);
-    while (E.log.children.length > 7) E.log.firstChild.remove();
+    const p = el('p', (l.c || '') + (l.x.length > 105 ? ' longue' : '') + ' neuf'); pose(p, l.x); E.log.prepend(p);      // la plus récente d'abord ; celles qui ne tiennent pas entières passent dans une colonne cachée (style.css)
+    while (E.log.children.length > 7) E.log.lastChild.remove();
   }
   /* Les lignes tombées ensemble passent l'une après l'autre : la première chassait la seconde avant d'être lue. */
   let fileL = [], tL = 0; const recevoir = l => { if (st.scene === 'rouleau') ligne(l); else fileL.push(l); };
@@ -180,7 +180,7 @@
     });
     bloc('leviers', ouv && (a.kMax > 0 || a.qMax > 0), () => {
       const b = el('div', 'bloc');
-      b.l1 = levier('Pièces exigées', () => (a_().k ? 'Arrivées ' + SV.fois(1 / (1 - Math.min(0.85, a_().miss * a_().k))) : 'Aucune pièce. L’usager est cru.') + (SV.a(st, 'ticket') ? (a_().k ? '. ' : ' ') + 'Réclamations : ' + Math.round(C(a_().R, 0, 1) * 100) + ' sur 100' + (a_().ctrlFaits ? ' avant contrôle' : '') + (a_().k ? ', + ' + Math.round(20 * a_().k / (1 + 2.2 * (1 - a_().d * (1 - 0.13 * a_().q)) + 1.5 * C((a_().Wr - A1.pal(st).ref) / A1.pal(st).ref, 0, 2))) + ' % plus vite' : '') : ''), () => [a_().k, a_().kMax], v => { a_().k = C(v, 0, a_().kMax); }); b.appendChild(b.l1); return b;
+      b.l1 = levier('Pièces exigées', () => (a_().k ? 'Arrivées ' + SV.fois(1 / (1 - Math.min(0.85, a_().miss * a_().k))) : 'Aucune pièce. L’usager\u00a0est\u00a0cru.') + (SV.a(st, 'ticket') ? (a_().k ? '. ' : ' ') + 'Réclamations : ' + Math.round(C(a_().R, 0, 1) * 100) + ' sur 100' + (a_().ctrlFaits ? ' avant contrôle' : '') + (a_().k ? ', + ' + Math.round(20 * a_().k / (1 + 2.2 * (1 - a_().d * (1 - 0.13 * a_().q)) + 1.5 * C((a_().Wr - A1.pal(st).ref) / A1.pal(st).ref, 0, 2))) + ' % plus vite' : '') : ''), () => [a_().k, a_().kMax], v => { a_().k = C(v, 0, a_().kMax); }); b.appendChild(b.l1); return b;
     }, b => {
       vis(b.l1, a.kMax > 0); b.l1.maj();
       if (a.qMax > 0 && !b.l2) {
@@ -400,8 +400,8 @@
   };
   let suiteF = null;
   UI.feuille = function (h, f) { suiteF = f || null; if (typeof h === 'string') E.fc.innerHTML = sup(h); else { E.fc.textContent = ''; E.fc.appendChild(h); } E.feuille.hidden = false; E.fc.scrollTop = 0; suiteFe(); };
-  const suiteFe = () => cls(E.fc, 'suite', E.fc.scrollHeight - E.fc.clientHeight - E.fc.scrollTop > 12);      // il reste du texte plus bas
-  const fermerF = UI.fermer = () => { E.feuille.hidden = true; const f = suiteF; suiteF = null; if (f) f(); };
+  const suiteFe = () => { cls(E.fc, 'suite', E.fc.scrollHeight - E.fc.clientHeight - E.fc.scrollTop > 12); cls(E.fc, 'dessus', E.fc.scrollTop > 6); };      // il reste du texte plus bas
+  const fermerF = UI.fermer = () => { const c = document.activeElement; if (c && c.blur && E.fc.contains(c)) c.blur(); if (E.fc.querySelector('.ouvert')) { motT = 0; E.mot.hidden = true; } E.feuille.hidden = true; const f = suiteF; suiteF = null; if (f) f(); };
   const ech = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   UI.reglement = function () {
     const L = st.articles.map((r0, i) => { const r = r0 || (st.herite && st.herite[i]); return r ? '<li><small>Article ' + (i + 1) + (r0 ? '. ' : ', exercice précédent. ') + ech(SV.TXT.CAS[i].q) + '</small>' + ech(r === 'A' ? SV.TXT.CAS[i].ra : SV.TXT.CAS[i].rb) + '</li>' : ''; }).join('');
@@ -457,14 +457,16 @@
   /* Le code de sauvegarde : le copier d'un côté, le coller de l'autre. arrivee : la partie n'a pas commencé, on ne fait que reprendre. */
   function copie(arrivee) {
     const icone = g.navigator.standalone === true || g.matchMedia && g.matchMedia('(display-mode: standalone)').matches;
-    const d = el('div', '', '<h2></h2><p></p><textarea id="sv" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-label="Code de sauvegarde"></textarea><div class="trois"><button class="pt" id="cop">Copier</button><button class="pt clair" id="col">Coller</button><button class="pt clair" id="imp">Reprendre ce code</button></div>');
+    const d = el('div', '', '<h2></h2><p></p><textarea id="sv" inputmode="none" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-label="Code de sauvegarde"></textarea><div class="trois"><button class="pt" id="cop">Copier</button><button class="pt clair" id="col">Coller</button><button class="pt clair" id="imp">Reprendre ce code</button></div>');
     pose(d.children[0], arrivee ? 'Reprendre un dossier' : 'Sauvegarde');
     pose(d.children[1], arrivee ? 'Coller ici le code copié dans l’autre jeu : Réglages, Sauvegarde, Copier.' : (SV.Sauve.local || SV.Sauve.nuage ? 'La partie s’enregistre seule, ' + (SV.Sauve.local ? 'sur cet appareil' + (SV.Sauve.nuage ? ' et dans votre compte' : '') : 'dans votre compte') + '. ' : 'Ce navigateur ne garde rien : sans ce code, la partie sera perdue. ') + 'Ce code permet de la transporter.' + (icone ? '' : ' L’icône d’écran d’accueil a sa propre sauvegarde : installer l’icône, copier ce code ici, le coller là-bas.'));
-    const t = d.querySelector('#sv'), cop = d.querySelector('#cop'); let t0v = ''; t.onblur = () => setTimeout(() => scrollTo(0, 0), 60);
+    /* La case montre le code, sans rien laisser sélectionner. Elle ne s'ouvre que si le presse-papiers est refusé au jeu. */
+    const t = d.querySelector('#sv'), cop = d.querySelector('#cop'), ouvrir = oui => { t.readOnly = !oui; t.classList.toggle('ouvert', oui); if (!oui) { t.blur(); getSelection().removeAllRanges(); t.scrollTop = 0; } }, colle = () => mot(SV.Sauve.ressemble(t.value) ? 'Collé' : 'Le presse-papiers ne contient pas de code');
+    let t0v = ''; ouvrir(false); t.addEventListener('colle', () => { ouvrir(false); colle(); }); t.onblur = () => setTimeout(() => scrollTo(0, 0), 60);
     if (arrivee) cop.remove(); else SV.Sauve.code(st).then(c => { t0v = c; if (!t.value) t.value = c; });
-    t.onfocus = () => { if (t.value === t0v) setTimeout(() => t.select(), 0); };
-    cop.onclick = async () => { if (!t0v) return; t.value = t0v; try { await navigator.clipboard.writeText(t0v); mot('Copié'); } catch (e) { t.focus(); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (x) { } mot(ok ? 'Copié' : 'Sélectionné : copier à la main'); } };
-    d.querySelector('#col').onclick = async () => { try { const x = await navigator.clipboard.readText(); if (x) { t.value = x; mot(SV.Sauve.ressemble(x) ? 'Collé' : 'Le presse-papiers ne contient pas de code'); } } catch (e) { t.value = ''; t.focus(); mot('Toucher la case, puis Coller'); } };
+    t.addEventListener('copy', () => setTimeout(() => { if (t.isConnected && !E.feuille.hidden) { ouvrir(false); mot('Copié'); } }));
+    cop.onclick = async () => { if (!t0v) return; t.value = t0v; try { await navigator.clipboard.writeText(t0v); ouvrir(false); mot('Copié'); } catch (e) { ouvrir(true); t.focus(); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (x) { } if (ok) ouvrir(false); mot(ok ? 'Copié' : 'Sélectionné : copier à la main'); } };
+    d.querySelector('#col').onclick = async () => { try { t.value = await navigator.clipboard.readText(); ouvrir(false); colle(); } catch (e) { if (E.feuille.hidden || !t.isConnected) return; t.value = ''; ouvrir(true); t.focus(); mot('Toucher la case, puis Coller'); } };
     /* Remplacer une partie demande deux touchers, et l'ancienne est mise de côté. */
     const reprend = (b, lire) => { let vuO = null, t0 = 0; b.onclick = async () => { const n = performance.now(), o = await lire(); if (!o) { mot('Code non reconnu'); return; } if (o === 'soi') { mot('Ce dossier est déjà ouvert'); return; } if (!vuO || vuO !== o.id + o.joue) { vuO = o.id + o.joue; t0 = n; pose(b, (st.joue > 90 ? 'Remplacer' : 'Ouvrir') + ' (acte ' + o.acte + ', ' + SV.durS(o.joue) + ')'); return; } if (n - t0 < 900) return; fermerF(); SV.remplacer(o); mot('Partie reprise'); }; };
     reprend(d.querySelector('#imp'), () => t0v && t.value.trim() === t0v ? 'soi' : SV.Sauve.lire(t.value));
@@ -505,7 +507,7 @@
   /* Suite du panneau : fondu en bas, et rappel d'une note prête hors de vue. */
   let cible = null;
   function suite() {
-    cls(E.pan, 'suite', E.pan.scrollHeight - E.pan.clientHeight - E.pan.scrollTop > 12); let n = 0; cible = null;
+    const der = [...E.pan.children].reverse().find(e => e.offsetHeight); cls(E.pan, 'suite', !!der && der.getBoundingClientRect().bottom - E.pan.getBoundingClientRect().bottom > 3); cls(E.pan, 'dessus', E.pan.scrollTop > 6); let n = 0; cible = null;
     if (!st.modal && st.acte < 4) { const r = E.pan.getBoundingClientRect(); for (const e of notes.values()) if (e._cpret && !(SV.NOTE[e.dataset.note] || {}).libre) { const q = e.getBoundingClientRect(); if (q.top > r.bottom - 34 || q.bottom < r.top + 24) { n++; if (!cible) cible = e; } } }
     vis(E.pret, n > 0); if (n) txt(E.pretb, n > 1 ? n + ' notes prêtes' : 'Note prête : ' + cible.children[1].textContent);
   }

@@ -105,7 +105,7 @@
   /* Au doigt, c'est la fin du toucher qui autorise le son, pas son début. */
   for (const n of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(n, () => { if (st && st.reg.son && !ailleurs) S.reveiller(); }, true);
 
-  for (const n of ['pointerup', 'click']) document.addEventListener(n, () => { if (longue()) veiller(); }, true);      // Safari n'accorde l'écran allumé qu'après un geste
+  for (const n of ['pointerup', 'touchend', 'click']) document.addEventListener(n, () => { if (longue()) veiller(); }, true);      // Safari n'accorde l'écran allumé qu'après un geste
   for (const n of ['pointerdown', 'keydown']) document.addEventListener(n, () => { if (!ailleurs) { geste = performance.now(); SV.Sauve.sale++; } }, true);
 
   /* Une copie a été écrite ailleurs depuis la dernière fois. Elle est prise d'office si rien d'important n'a été joué ici ; sinon, le joueur choisit. */

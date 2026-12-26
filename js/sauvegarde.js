@@ -86,8 +86,9 @@
   const en64 = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); };
   const de64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
   const passe = async (u, f) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(f)).arrayBuffer());
+  /* Le point final sépare le code de ce qu'une messagerie ajoute après lui. */
   S.code = async function (st) {
-    const o = S.texte(st); try { return B2 + en64(await passe(new TextEncoder().encode(o), new CompressionStream('deflate-raw'))); } catch (e) { return B + btoa(unescape(encodeURIComponent(o))); }
+    const o = S.texte(st); try { return B2 + en64(await passe(new TextEncoder().encode(o), new CompressionStream('deflate-raw'))) + '.'; } catch (e) { return B + btoa(unescape(encodeURIComponent(o))) + '.'; }
   };
   /* Le code peut arriver entouré d'autre chose, ou coupé en lignes par la messagerie qui l'a porté. */
   const trouve = t => /SUIVANT([12]):([A-Za-z0-9+/]+=*)/.exec(t);
