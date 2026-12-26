@@ -1,15 +1,25 @@
 /* SUIVANT — tout le son est synthétisé : sonnette, tampon, murmure de salle, musique d'attente. */
 (function (g) {
   'use strict';
-  const SV = g.SV, S = SV.Son = { actif: true, musique: true };
+  const SV = g.SV, S = SV.Son = { actif: true, musique: true, sil: false };
   let dernier = -1, att = null, murV = -1;
   let ac = null, sortie = null, murG = null, murF = null, musBus = null, bruit = null, seqT = 0, seqOn = false, veil = null;
 
+  /* Mode Silencieux. 'playback' passe outre l'interrupteur et met en pause la musique des autres apps ; 'ambient' le respecte.
+     Le réglage n'est écouté que pour la page elle-même, pas pour une page dans une autre. */
+  try { S.silencieux = !!g.navigator.audioSession && g.top === g.self; } catch (e) { S.silencieux = false; }
+  S.session = function () { if (S.silencieux) try { const t = S.actif && S.sil ? 'playback' : 'ambient', a = g.navigator.audioSession; if (a.type !== t) a.type = t; } catch (e) { } };
+  /* Un contexte déjà ouvert garde l'ancienne règle : on le ferme et on en ouvre un neuf, à la même note. */
+  S.malgre = function (oui) {
+    if (S.sil === !!oui) return; S.sil = !!oui; if (!ac) { S.session(); return; }
+    pos = S.pos(); try { ac.close().catch(() => { }); } catch (e) { }
+    ac = sortie = murG = murF = musBus = bruit = null; S._pre = S._nap = null; napV = 0.5; seqT = 0; hist = []; dernier = tv = -1; S.session(); S.reveiller();
+  };
   S.reveiller = function () {
     if (!S.actif) return;
     try {
       if (!ac) {
-        const A = g.AudioContext || g.webkitAudioContext; if (!A) return;
+        const A = g.AudioContext || g.webkitAudioContext; if (!A) return; S.session();
         ac = new A(); sortie = ac.createGain(); sortie.gain.value = 0.9; sortie.connect(ac.destination);
         const n = ac.sampleRate * 11; bruit = ac.createBuffer(1, n, ac.sampleRate); const d = bruit.getChannelData(0); let b = 0;
         for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; b = (b + 0.02 * w) / 1.02; d[i] = b * 3.5; }
@@ -29,7 +39,7 @@
     } catch (e) { ac = null; }
   };
   S.dormir = () => { try { if (ac && ac.state !== 'suspended' && ac.state !== 'closed') ac.suspend().catch(() => { }); } catch (e) { } };
-  S.regler = function (son) { S.actif = son; if (!son) { S.dormir(); } else S.reveiller(); };
+  S.regler = function (son) { S.actif = son; S.session(); if (!son) { S.dormir(); } else S.reveiller(); };
   const ok = () => S.actif && ac && ac.state === 'running';
 
   function note(f, t, d, v, type, dest, att) {
@@ -83,7 +93,7 @@
   let napV = 0.5; const nappe = v => { if (S._nap && v !== napV) { napV = v; S._nap.gain.setTargetAtTime(v, ac.currentTime, 0.1); } };
   S.surFin = f => { fin = f; };
   S.battre = function () {                              // appelé plusieurs fois par seconde
-    if (!ok() || !mode) { seqT = 0; return; }
+    if (!mode) { seqT = 0; return; } if (!ok()) return;      // contexte endormi : son temps se fige, la suite reste juste
     const t = ac.currentTime, lent = mode === 'lent'; if (lent) nappe(S.musique ? 0.5 : 0); if (!S.musique && mode !== 'reprise') { seqT = 0; return; }
     if (seqT < t - 0.5) seqT = t + 0.06;
     const croche = lent ? 5.2 : mode === 'service' ? 0.303 : 0.275, ton = lent ? 329.6 : 659.3 * (mode === 'service' ? 0.944 : 1);

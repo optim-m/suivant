@@ -64,6 +64,12 @@
     const c = A2.cout(st, i); if (st.T < c) return false;
     st.T -= c; s.n[i]++; s.f = null; if (!muet) SV.emit('renfort', i); return true;
   };
+  /* Le service que les crédits reconductibles renforceront : le moins cher de ceux qui saturent. */
+  A2.vise = function (st) {
+    const s = st.a2, f = s.f; let b = -1, bc = Infinity;
+    if (f) for (let i = 0; i < s.ns; i++) if (f.rho[i] > 0.78 || f.over[i] > 1) { const c = A2.cout(st, i); if (c < bc) { bc = c; b = i; } }
+    return [b, bc];
+  };
   A2.renvoyer = function (st, i, j) {
     const s = st.a2; if (!SV.a(st, 'renvoi') || i === j || i >= s.ns || (j !== null && j >= s.ns)) return false;
     s.r[i] = s.r[i] === j ? null : j; s.f = null;
@@ -100,9 +106,8 @@
     if (s.auto) {
       s.tauto += dt;
       if (s.tauto > 1.5) {
-        s.tauto = 0; let b = -1, bc = Infinity;
-        for (let i = 0; i < s.ns; i++) if (f.rho[i] > 0.78 || f.over[i] > 1) { const c = A2.cout(st, i); if (c < bc) { bc = c; b = i; } }
-        if (b >= 0 && bc < st.T * 0.25) A2.renforcer(st, b, true);
+        s.tauto = 0; const [b, bc] = A2.vise(st);
+        if (b >= 0 && bc < st.T * 0.25) { A2.renforcer(st, b, true); s.f = A2.calc(s, 50); s.tc = 0; }
       }
     }
     /* Lignes */
@@ -118,7 +123,7 @@
         if (i < L.length) { SV.dire(st, L[i]); st.drap.iD++; }
       }
     }
-    if (!st.drap.cas8 && s.lv >= 1 && s.t > 760) { st.drap.cas8 = 1; SV.poserCas(st, 7); }
+    if (!st.drap.cas8 && s.lv >= 1 && (s.t > 760 || s.lv >= 3 && s.rampe >= 1)) { st.drap.cas8 = 1; SV.poserCas(st, 7); }
   };
   SV.DEBITS[2] = st => st.a2.phase === 'inventaire' ? SV.INV.debits(st) : ({ T: st.a2.vT * st.gT, E: st.a2.vE * st.gE });
   SV.ABS[2] = function (st, eq) {

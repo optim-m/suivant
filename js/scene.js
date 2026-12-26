@@ -84,8 +84,8 @@
     }
     F(c, 'rgba(255,255,255,.35)', gx + 7, gy + 6, 4, mur * 0.7 - gy); F(c, '#2a4a3f', gx - 6, mur * 0.72, gw + 12, 6); F(c, '#4a7a68', gx - 2, mur * 0.72 + 6, gw + 4, mur - mur * 0.72 + 8);
     /* afficheur */
-    const tn = String(o.num === undefined ? dernierNum : o.num), lg = tn.length > 8, dx = gx + gw + (lg ? 8 : 14), dw = lg ? Math.max(112, W * 0.6 - 18 - dx) : Math.max(70, W * 0.2);
-    F(c, '#1b201e', dx, gy - 6, dw, 25); c.fillStyle = flash > 0 && (T * 6 | 0) % 2 ? '#ffb3a8' : '#ff4a38'; c.font = '700 ' + (lg ? 13 : 16) + 'px "B612 Mono",ui-monospace,monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const tn = String(o.num === undefined ? dernierNum : o.num), lg = tn.length > 8, dx = gx + gw + (lg ? 8 : 14), dw = lg ? Math.min(Math.max(112, W * 0.6 - 18 - dx), W * 0.6 - 15 - dx) : Math.max(70, W * 0.2);
+    F(c, '#1b201e', dx, gy - 6, dw, 25); c.fillStyle = flash > 0 && (T * 6 | 0) % 2 ? '#ffb3a8' : '#ff4a38'; c.font = '700 ' + (lg ? Math.min(13, (dw - 6) / tn.length / 0.6) : 16) + 'px "B612 Mono",ui-monospace,monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText(tn, dx + dw / 2, gy + 7.5);
     /* horloge */
     const hx = W * 0.6, hy = gy + 8; c.fillStyle = '#fbfaf5'; c.beginPath(); c.arc(hx, hy, 12, 0, 7); c.fill(); c.lineWidth = 2; c.strokeStyle = '#2b3a34'; c.stroke();

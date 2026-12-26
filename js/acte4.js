@@ -46,10 +46,10 @@
     if (a.phase === 'appels') {
       if (a.ts > 0) { a.ts -= dt; if (a.ts <= 0) annoncer(st); return; }
       if (!a.env) return;
-      const r0 = a.reel; a.reel += dt;
+      a.reel += dt;
       if (a.i === 0) {
-        if (r0 < 7 && a.reel >= 7) SV.dire(st, 'Pour la première fois, c’est vous qui attendez.');
-        if (r0 < 13 && a.reel >= 13) SV.dire(st, 'L’horloge avance tant que le bouton est tenu. Elle ne demandait que cela.', 'fort');
+        if (a.reel >= 7 && a.reel < 499) SV.direUneFois(st, 'app7', 'Pour la première fois, c’est vous qui attendez.');
+        if (a.reel >= 13 && a.reel < 499) SV.direUneFois(st, 'app13', 'L’horloge avance tant que le bouton est tenu. Elle ne demandait que cela.', 'fort');
         if (a.reel >= 499 && a.p < 0.35) {
           a.pat = 1; st.drap.patient = 1; arriver(st);
           SV.dire(st, a.abs ? 'La lumière est arrivée en votre absence. Elle n’a pas attendu.' : 'Vous avez attendu 8 min 19 s. Ce n’était pas nécessaire. C’est noté.', 'fort'); return;

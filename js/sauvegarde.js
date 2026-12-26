@@ -24,9 +24,15 @@
     }
     return null;
   };
-  /* Une partie remplacée n'est pas détruite : elle attend dans « suivant.autre ». */
-  S.garder = st => { if (st && (st.joue > 90 || st.exercice > 1)) ecrireCle('suivant.autre', S.texte(st)); };
+  /* Une partie remplacée n'est pas détruite. Deux places : la dernière remplacée, et la plus avancée des précédentes. */
+  const loin = (x, y) => x.exercice > y.exercice || x.exercice === y.exercice && x.joue > y.joue;
+  S.garder = (st, ouverte) => {      // ouverte : celle qui prend ou garde la main, sa copie peut donc céder sa place
+    if (!st || st.joue <= 90 && st.exercice === 1) return; const [a, b] = S.autres(), libre = x => !x || [st, ouverte].some(y => y && x.id === y.id && !loin(x, y));
+    if (!libre(a) && (libre(b) || loin(a, b))) ecrireCle('suivant.autre2', S.texte(a));
+    ecrireCle('suivant.autre', S.texte(st));
+  };
   S.autre = () => lireCle('suivant.autre');
+  S.autres = () => [lireCle('suivant.autre'), lireCle('suivant.autre2')];
 
   /* base : « vu » de la dernière copie distante lue ou écrite par cet appareil.
      doc n'est posé, et donc rien n'est écrit à distance, qu'après une lecture certaine. */
@@ -75,7 +81,25 @@
     } catch (e) { return; }
     S.relire(rappel);
   };
-  const B = 'SUIVANT1:';
+  /* Code de sauvegarde. SUIVANT1 : la partie telle quelle. SUIVANT2 : la même, comprimée, quand le navigateur sait le faire. */
+  const B = 'SUIVANT1:', B2 = 'SUIVANT2:';
+  const en64 = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); };
+  const de64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  const passe = async (u, f) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(f)).arrayBuffer());
+  S.code = async function (st) {
+    const o = S.texte(st); try { return B2 + en64(await passe(new TextEncoder().encode(o), new CompressionStream('deflate-raw'))); } catch (e) { return B + btoa(unescape(encodeURIComponent(o))); }
+  };
+  /* Le code peut arriver entouré d'autre chose, ou coupé en lignes par la messagerie qui l'a porté. */
+  const trouve = t => /SUIVANT([12]):([A-Za-z0-9+/]+=*)/.exec(t);
+  S.ressemble = t => !!trouve(String(t || ''));
+  S.lire = async function (t) {
+    t = String(t || '').replace(/[\u200b-\u200d\u2060\ufeff]+/g, '');
+    for (const m of [trouve(t.replace(/\s+/g, '')), trouve(t)]) {
+      if (!m) continue; if (m[1] === '1') { const o = S.importer(B + m[2]); if (o) return o; continue; }
+      try { const o = JSON.parse(new TextDecoder().decode(await passe(de64(m[2]), new DecompressionStream('deflate-raw')))); if (S.valide(o)) return o; } catch (e) { }
+    }
+    return null;
+  };
   S.exporter = st => B + btoa(unescape(encodeURIComponent(S.texte(st))));
   S.importer = function (t) {
     try { t = String(t).replace(/\s+/g, ''); if (t.indexOf(B) !== 0) return null; const o = JSON.parse(decodeURIComponent(escape(atob(t.slice(B.length))))); return S.valide(o) ? o : null; } catch (e) { return null; }

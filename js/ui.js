@@ -2,34 +2,41 @@
 (function (g) {
   'use strict';
   const SV = g.SV, UI = SV.UI = {}, $ = i => document.getElementById(i), NB = '\u202f';
-  const A1 = SV.A1, A2 = SV.A2, INV = SV.INV, A3 = SV.A3, A4 = SV.A4, A5 = SV.A5, C = SV.clamp;
+  const D = SV.Doigts, A1 = SV.A1, A2 = SV.A2, INV = SV.INV, A3 = SV.A3, A4 = SV.A4, A5 = SV.A5, C = SV.clamp;
   let st = null, E = {}, avant = 0, coup = 0;                 // instants des deux derniers touchers : une réponse demande un geste isolé
-  UI.lier = s => { st = s; };
+  UI.lier = s => { st = s; SV.Doigts.vibration(s.reg.vib); };
 
   /* ---------- petits outils ---------- */
   /* La police n'a pas tous les exposants : on les écrit en <sup>. */
   const EX = { '⁻': '-', '⁰': 0, '¹': 1, '²': 2, '³': 3, '⁴': 4, '⁵': 5, '⁶': 6, '⁷': 7, '⁸': 8, '⁹': 9 }, REX = /[⁰¹²³⁴-⁹⁻]+/;
   const typo = s => String(s).replace(/ ([:»%])/g, '\u00a0$1').replace(/ ([;?!])/g, NB + '$1').replace(/« /g, '«\u00a0').replace(/([−+×]) (?=\d)/g, '$1' + NB).replace(/(\d) (min|h|s|j|ans|mois|jours|m|kg|K|usagers|articles)(?![\wéèà])/g, '$1\u00a0$2').replace(/(\d) (?=\d)/g, '$1' + NB).replace(/\b(M\.|Mme|An|Article) /g, '$1\u00a0');
-  const pose = (e, s) => { s = typo(s); if (!REX.test(s)) { e.textContent = s; return; } e.textContent = ''; let r = s, m; while ((m = REX.exec(r))) { e.append(r.slice(0, m.index)); const p = document.createElement('sup'); pose(p, m[0].split('').map(c => EX[c]).join('')); e.append(p); r = r.slice(m.index + m[0].length); } e.append(r); };
+  /* Le texte d'un bouton vit dans son propre élément : le récrire ne retire pas ce que le doigt touche. */
+  const dans = b => { if (b.tagName !== 'BUTTON') return b; if (!b._ct) { const c = b._ct = document.createElement('span'); c.className = 'ct'; for (const n of [...b.childNodes]) if (n !== b._voile) c.append(n); b.prepend(c); } return b._ct; };
+  const html = (b, h) => { if (b._h !== h) { b._h = h; dans(b).innerHTML = sup(h); } };
+  const pose = (e, s) => { e = dans(e); s = typo(s); if (!REX.test(s)) { e.textContent = s; return; } e.textContent = ''; let r = s, m; while ((m = REX.exec(r))) { e.append(r.slice(0, m.index)); const p = document.createElement('sup'); pose(p, m[0].split('').map(c => EX[c]).join('')); e.append(p); r = r.slice(m.index + m[0].length); } e.append(r); };
   const sup = h => typo(h).replace(/[⁰¹²³⁴-⁹⁻]+/g, m => '<sup>' + m.split('').map(c => EX[c]).join('') + '</sup>');
   const txt = (e, s) => { if (e && e._t !== s) { e._t = s; pose(e, s); } };
   const cls = (e, c, v) => { if (e && e['_c' + c] !== v) { e['_c' + c] = v; e.classList.toggle(c, v); } };
   const vis = (e, v) => { if (e && e._v !== v) { e._v = v; e.hidden = !v; } };
   const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h !== undefined) e.innerHTML = h; if (t === 'button') e.type = 'button'; return e; };
-  const vib = () => { if (!st.reg.vib) return; try { if (navigator.vibrate) navigator.vibrate(8); else E.hap.click(); } catch (e) { } };
+  const vib = () => { if (!st.reg.vib) return; try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) { } };      // Android ; sur iPhone, la vibration vient du voile (doigts.js)
   let motT = 0; const mot = (s, d) => { pose(E.mot, s); E.mot.hidden = false; motT = d || 2.2; }; UI.mot = mot;
   const MAIN = 'Maintenir pour tamponner', MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   const jj = d => d.getDate() === 1 ? '1er' : d.getDate(), pl = (x, s) => s + (Math.abs(x) < 2 ? '' : 's');
 
   /* Maintien : le tampon tombe après 0,36 s. */
-  function maintien(e, peut, fait) {
-    let t = 0;
+  function maintien(e, peut, fait, non) {
+    let t = 0, x0 = 0, y0 = 0; e._doigts = 1;
     const fin = () => { if (t) { clearTimeout(t); t = 0; } e.classList.remove('tenu'); };
-    e.addEventListener('pointerdown', v => { if (v.button) return; if (!peut()) { return; } e.classList.add('tenu'); SV.Son.clic(); clearTimeout(t); t = setTimeout(() => { t = 0; e.classList.remove('tenu'); if (peut()) { fait(); e._fait = 1; } }, 370); });
+    e.addEventListener('pointerdown', v => { e._fait = 0; if (v.button) return; if (!peut()) { return; } x0 = v.clientX; y0 = v.clientY; e.classList.add('tenu'); SV.Son.clic(); clearTimeout(t); t = setTimeout(() => { t = 0; e.classList.remove('tenu'); if (peut()) { motT = 0; E.mot.hidden = true; fait(); e._fait = 1; } }, 370); });
     for (const n of ['pointerup', 'pointercancel', 'pointerleave']) e.addEventListener(n, fin);
-    e.addEventListener('click', v => { if (e._fait) { e._fait = 0; return; } if (v.detail === 0) { if (peut()) fait(); return; } if (peut()) mot(MAIN); });
+    e.addEventListener('pointermove', v => { if (t && Math.hypot(v.clientX - x0, v.clientY - y0) > 14) fin(); });      // le doigt s'en va : il renonce
+    e.addEventListener('click', v => { if (e._fait) { e._fait = 0; return; } if (v.detail === 0 || v.target.tagName === 'INPUT') {      // clavier, lecteur d'écran
+      if (peut()) fait(); return; } if (peut()) mot(MAIN); else if (non && !st.modal) non(); });
     e.addEventListener('contextmenu', v => v.preventDefault());
   }
+  /* Ce qui manque pour payer. */
+  const manque = (T, Ec) => mot('Il manque ' + (T > st.T ? SV.dur(T - st.T, 2) + ' de temps gagné' : SV.dur(Ec - st.E, 2) + ' de temps mort'), 2.6);
 
   /* ---------- journal ---------- */
   function ligne(l) {
@@ -58,23 +65,23 @@
       }
     } else if (s.acte === 2 && s.a2.phase === 'reseau') {
       const a = s.a2; c.l = 'Attente moyenne'; c.v = SV.dur(a.W * 1440); c.s = A2.EXT[a.lv].nom + '<br>' + SV.qte(A2.EXT[a.lv].pop) + ' hab.'; c.T = c.E = true;
-      c.f = [['Variabilité', SV.dec(a.V), 'V2'], ['', 'Erreurs', a.f ? SV.pct(a.f.eps) : '0' + NB + '%', 'ER'], ['', 'Non-recours', SV.pct(a.NR), 'NR']];
+      c.f = [['Variabilité', SV.dec(a.V), 'V2']].concat(a.aMax ? [['', 'Erreurs', a.f ? SV.pct(a.f.eps) : '0' + NB + '%', 'ER']] : [], SV.a(s, 'renvoi') ? [['', 'Non-recours', SV.pct(a.NR), 'NR']] : []);
     } else if (s.acte === 2) {
       const v = s.inv; if (v.fin >= 2) { const f = v.fin === 3 && v.tf > 11; c.l = f ? 'Attente' : 'Usagers'; c.v = f ? '0' + NB + 'min' : v.fin === 2 ? SV.ent(8104332018) : '1'; }
       else { c.l = 'Attente moyenne par usager'; const w = INV.W(v), n = INV.S(v) / 8.104; c.v = SV.dur(w); c.s = 'Un usager attend<br><b>' + SV.dec(n, 1) + '</b> ' + pl(n, 'chose') + ' à la fois'; c.T = c.E = true; if (!s.drap.f_weekend) c.r = 'Jour ' + (2814 + Math.floor(v.t / 60)); }
     } else if (s.acte === 3) {
       const a = s.a3;
       if (a.phase === 'rouleau') { c.v = '0' + NB + 'min'; c.E = a.t > 14; c.r = a.n ? 'Rouleau C' : ''; }
-      else { const S = A3.STRATES[a.s]; c.l = a.fin ? 'Attente' : S.nom; c.v = a.fin ? '0' + NB + 'min' : Math.floor(C(a.pr / S.but, 0, 1) * 100) + NB + '%'; c.s = a.fin ? '' : 'par attente<br><b>' + SV.dur(S.D * 525600, 2) + '</b>'; c.T = c.E = !a.fin; }
+      else { const S = A3.STRATES[a.s]; c.l = a.fin ? 'Attente' : S.nom + ', ' + S.ap + ' à'; c.v = a.fin ? '0' + NB + 'min' : Math.floor(C(a.pr / S.but, 0, 1) * 100) + NB + '%'; c.s = a.fin ? '' : 'par attente<br><b>' + SV.dur(S.D * 525600, 2) + '</b>'; c.T = c.E = !a.fin; }
     } else if (s.acte === 4) {
       const a = s.a4;
       if (a.phase === 'appels') {
         const d = SV.TXT.D[a.i]; c.l = a.env ? 'Arrivée de l’appel dans' : 'Distance'; c.long = true;
-        c.v = a.env ? SV.dur(Math.max(0, d.d - Math.max(A4.ecoule(a), a.reel / 31557600)) * 525600) : d && a.ts <= 0 ? SV.dur(d.d * 525600) + ' de lumière' : a.ts > 0 ? '…' : 'Au-delà';
+        c.v = a.env ? SV.dur(Math.max(0, d.d - Math.max(A4.ecoule(a), a.reel / 31557600)) * 525600) : d && a.ts <= 0 ? SV.dur(d.d * 525600, 2) + ' de lumière' : a.ts > 0 ? '…' : 'Au-delà';
         if (a.env && a.i === 0 && a.p < 0.35) { const q = Math.max(0, 499 - Math.max(a.reel, A4.ecoule(a) * 31557600)); c.v = Math.floor(q / 60) + NB + 'min ' + String(Math.floor(q % 60)).padStart(2, '0') + NB + 's'; }
         c.r = a.Y > 1 ? 'An ' + SV.ent(a.Y) : '';
       } else if (a.phase === 'reste') { c.l = 'Distance'; c.v = 'Au-delà'; c.long = true; }
-      else { c.l = 'Âge de l’univers'; c.v = a.phase === 'fin' ? SV.exp(100) : '10'; c.exp = a.phase === 'agenda' ? a.e : 0; c.r = 'Rendez-vous : ' + a.ok; }
+      else { c.l = 'Âge de l’univers'; c.v = a.phase === 'fin' ? SV.exp(100) + ' ans' : '10'; c.exp = a.phase === 'agenda' ? a.e : 0; c.r = 'Rendez-vous : ' + a.ok; }
     } else if (s.acte === 5) {
       const a = s.a5; if (a.phase === 'noir' || a.phase === 'ligne' || a.ferme.panneau || a.phase === 'retablie' && a.t < 0.8) c.l = '';
       else { c.l = 'Attente mesurée : 0' + NB + 'min'; c.v = SV.exp(100) + ' ans'; c.s = 'Attente réelle. Usagers : <b>1</b>. Ticket : <b>' + (A5.fond(s) === 'la' ? 'A-037' : 'aucun') + '</b>'; c.long = true; c.r = ''; }
@@ -86,7 +93,7 @@
   function majTete() {
     const c = tete();
     txt(E.hl, c.l); txt(E.hr, c.r); vis(E.hv, !!c.v);
-    if (c.exp) { const e = c.exp, s = '10<sup>' + SV.dec(e, 1) + '</sup> ans'; if (E.hv._h !== s) { E.hv._h = s; E.hv._t = null; E.hv.innerHTML = s; } } else { E.hv._h = null; txt(E.hv, c.v); }
+    if (c.exp) { const e = c.exp, s = '10<sup>' + SV.dec(e, 1) + '</sup> ans'; if (E.hv._h !== s) { E.hv._h = s; E.hv._t = null; dans(E.hv).innerHTML = s; } } else { E.hv._h = null; txt(E.hv, c.v); }
     cls(E.hv, 'long', !!c.long || c.v.length > 15);
     if (E.hs._h !== c.s) { E.hs._h = c.s; E.hs.innerHTML = sup(c.s); }
     vis(E.hf, !!c.f);
@@ -100,7 +107,7 @@
     vis(E.cpt, c.T || c.E); vis(E.cT, c.T); vis(E.cE, c.E);
     if (c.T) { txt(E.cTb, SV.dur(st.T, 2)); txt(E.cTe, st.acte === 1 && (st.a1.phase !== 'ouvert' || st.a1.nuit > 0) ? '' : parS(d.T)); }
     if (c.E) { txt(E.cEb, SV.dur(st.E, 2)); txt(E.cEe, st.acte === 1 && st.a1.nuit > 0 ? '' : parS(d.E)); }
-    vis(E.menu, st.recus > 36 || st.acte > 1 || st.exercice > 1);
+    vis(E.menu, st.recus > 0 || st.acte > 1 || st.exercice > 1); vis(E.rep0, st.acte === 1 && st.exercice === 1 && st.a1.phase === 'rouleau' && !st.a1.n);
   }
 
   /* ---------- notes de service ---------- */
@@ -109,7 +116,7 @@
     const c = SV.cout(st, n), h = [];
     if (c.T) h.push('<span class="' + (st.T < c.T ? 'manque' : '') + '">' + SV.dur(c.T, 2) + ' de temps gagné</span>');
     if (c.E) h.push('<span class="' + (st.E < c.E ? 'manque' : '') + '">' + SV.dur(c.E, 2) + ' de temps mort</span>');
-    if (n.conv && st.acte === 1) { const r = A1.pal(st).ref / 2, a = st.a1; h.push('<span class="' + (n.ok(st) ? '' : 'manque') + '">Mesure sous ' + String(r).replace('.', ',') + NB + 'min tenue 30' + NB + 's : ' + Math.floor(a.conv) + '</span>'); }
+    if (n.conv && st.acte === 1) { const r = A1.pal(st).ref / 2, a = st.a1; const ok = n.ok(st), sous = a.Wm <= r; h.push('<span class="' + (ok || sous ? '' : 'manque') + '">Attente mesurée : ' + (a.nuit > 0 ? '—' : !sous && Math.round(a.Wm) <= r ? SV.dec(Math.ceil(a.Wm * 10) / 10, 1) + NB + 'min' : SV.dur(a.Wm)) + ', il faut ' + String(r).replace('.', ',') + NB + 'min ou moins</span><span class="' + (ok ? '' : 'manque') + '">' + (ok ? 'Tenue 30' + NB + 's sur 30' : 'Tenue ' + Math.floor(a.conv) + NB + 's sur 30') + '</span>'); }
     if (n.ok && !n.ok(st) && n.non) h.push('<span class="manque">' + n.non + '</span>');
     else if (!SV.peut(st, n) && !(n.ok && !n.ok(st) && st.T >= c.T && st.E >= c.E)) {
       let d = SV.delai(st, n); if (d < 2592000) { if (SV.a(st, 'estimee')) d /= 2; h.push('<span class="est">attente estimée : ' + SV.durS(Math.max(1, d)) + '</span>'); }
@@ -122,15 +129,16 @@
       vus.add(n.id); let e = notes.get(n.id);
       if (!e) {
         e = el('button', 'note entre' + (n.conv ? ' conv' : ''), '<i></i><h3></h3><p></p><div class="px"></div>'); pose(e.children[1], n.n); pose(e.children[2], n.d + (SV.TXT.EFF[n.id] ? ' ' + SV.TXT.EFF[n.id] + '.' : '')); e.dataset.note = n.id;
-        maintien(e, () => SV.NOTE[n.id] && (!SV.a(st, n.id) || n.rep) && SV.peut(st, n) && !st.modal, () => { if (SV.acheter(st, n.id)) tamponner(e, n); });
+        maintien(e, () => SV.NOTE[n.id] && (!SV.a(st, n.id) || n.rep) && SV.peut(st, n) && !st.modal, () => { if (SV.acheter(st, n.id)) tamponner(e, n); }, () => { const c = SV.cout(st, n); if (c.T > st.T || c.E > st.E) manque(c.T, c.E); else if (n.conv && st.acte === 1) mot('La mesure doit encore tenir ' + Math.ceil(30 - st.a1.conv) + NB + 's'); });
         notes.set(n.id, e); par.appendChild(e);
       }
       if (e.parentElement !== par) par.appendChild(e);
-      cls(e, 'pret', SV.peut(st, n)); const h = coutHtml(n); if (e._h !== h) { e._h = h; e.children[3].innerHTML = sup(h); }
+      cls(e, 'pret', SV.peut(st, n)); avance(e, n); const h = coutHtml(n); if (e._h !== h) { e._h = h; e.children[3].innerHTML = sup(h); }
     }
     for (const [id, e] of notes) if (!vus.has(id)) { notes.delete(id); if (!e.classList.contains('vu')) e.remove(); }
   }
-  const DATE = new Date();
+  /* Un trait au bas de la note : la part du prix déjà réunie. */
+  function avance(e, n) { const c = SV.cout(st, n), x = Math.min(1, c.T ? st.T / c.T : 1, c.E ? st.E / c.E : 1, n.conv && st.acte === 1 ? st.a1.conv / 30 : 1), p = Math.floor(x * 50) * 2; if (e._av !== p) { e._av = p; e.style.setProperty('--av', p + '%'); } }
   const jourRéel = () => { const d = new Date(); return jj(d) + ' ' + ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'][d.getMonth()] + ' ' + d.getFullYear(); };
   function tamponner(e, n) {
     SV.Son.tampon(); vib();
@@ -153,31 +161,31 @@
   function levier(titre, sous, get, set) {
     const b = el('div', 'ligne', '<div><h3></h3><p></p></div><div class="pas"><button aria-label="Moins">−</button><output></output><button aria-label="Plus">+</button></div>');
     const o = b.querySelector('output'), [m, p] = b.querySelectorAll('.pas button'); txt(b.querySelector('h3'), titre);
-    m.onclick = () => { set(get()[0] - 1); SV.Son.clic(); vib(); maj1(); }; p.onclick = () => { set(get()[0] + 1); SV.Son.clic(); vib(); maj1(); };
-    const maj1 = () => { const [v, x] = get(); txt(o, String(v)); m.style.opacity = v <= 0 ? 0.3 : 1; p.style.opacity = v >= x ? 0.3 : 1; txt(b.querySelector('p'), sous()); }; b.maj = maj1; return b;
+    const pas = (b, d) => D.toucher(b, () => { const [v, x, n] = get(); if (d < 0 ? v <= (n || 0) : v >= x) return false; set(v + d); SV.Son.clic(); vib(); maj1(); }, true); pas(m, -1); pas(p, 1);
+    const maj1 = () => { const [v, x, n] = get(); txt(o, String(v)); cls(m, 'bout', v <= (n || 0)); cls(p, 'bout', v >= x); txt(b.querySelector('p'), sous()); }; b.maj = maj1; return b;
   }
   function panneau1() {
     const a = st.a1, ouv = a.phase === 'ouvert'; taille(a.phase === 'rouleau' || a.phase === 'absente' ? '' : a.p > 0 || a.kMax > 0 ? 'petite' : '');
     bloc('equipe', ouv && (a.c > 0 || st.T > 150 || a.t > 34), () => {
-      const b = el('div', 'bloc', '<div class="ligne"><div><h3></h3><p></p></div><button class="pt" id="g1"></button><button class="pt" id="gm" hidden></button></div>');
-      b.querySelector('#g1').onclick = () => { if (A1.embaucher(st, A1.lot(st))) { SV.Son.clic(); vib(); UI.maj(true); } else mot('Temps gagné insuffisant'); };
-      b.querySelector('#gm').onclick = () => { const n = A1.maxG(st); if (n > 0 && A1.embaucher(st, n)) { SV.Son.clic(); vib(); UI.maj(true); } };
+      const b = el('div', 'bloc', '<div class="ligne"><div><h3></h3><p></p></div><button class="pt" id="g1"></button></div><div class="lots" role="group" aria-label="Guichets par achat" hidden></div>');
+      D.toucher(b.querySelector('#g1'), suite => { if (st.modal) return false; const n = lotG(); if (A1.embaucher(st, n)) { SV.Son.clic(); vib(); UI.maj(true); return true; } if (!suite) manque(A1.coutG(st, n)); return false; }, true);
+      for (const l of LOTS) { const c = el('button', '', l === 'max' ? 'Max' : '×' + NB + l); c._l = l; D.toucher(c, () => { st.reg.lot = l; SV.Son.clic(); vib(); UI.maj(true); }); b.lastChild.append(c); }
       return b;
     }, b => {
-      const n = A1.lot(st), c = A1.coutG(st, n), m = A1.maxG(st); txt(b.querySelector('h3'), a.c < 2 ? (a.c ? '1 guichet' : 'Aucun guichet') : SV.ent(a.c) + ' guichets');
+      const n = lotG(), c = A1.coutG(st, n); txt(b.querySelector('h3'), a.c < 2 ? (a.c ? '1 guichet' : 'Aucun guichet') : SV.ent(a.c) + ' guichets');
       const cap = a.c / A1.S(st), lam = A1.lam(st) * (a.ctrl ? A1.FOULE : 1);
-      txt(b.querySelector('p'), a.c ? (a.c < 2 ? 'Reçoit ' : 'Reçoivent ') + SV.dec(cap) + ' ' + pl(cap, 'usager') + '/s pour ' + SV.dec(lam) + ' ' + pl(lam, 'arrivée') : 'Un agent reçoit seul, sans le bouton');
-      const g1 = b.querySelector('#g1'), h = (n > 1 ? '+ ' + SV.ent(n) : 'Ouvrir') + '<small>' + SV.dur(c, 2) + '</small>'; if (g1._h !== h) { g1._h = h; g1.innerHTML = sup(h); } cls(g1, 'non', st.T < c);
-      const gm = b.querySelector('#gm'); vis(gm, m >= n * 2 && a.c > 5); const h2 = 'Max<small>+ ' + SV.ent(m) + '</small>'; if (gm._h !== h2) { gm._h = h2; gm.innerHTML = sup(h2); }
+      txt(b.querySelector('p'), a.c ? (a.c < 2 ? 'Reçoit ' : 'Reçoivent ') + SV.dec(cap) + ' ' + pl(cap, 'usager') + '/s pour ' + SV.dec(lam) + ' ' + pl(lam, 'arrivée') + (cap < lam ? '. La file s’allonge.' : cap > 2 * lam ? '. Ils ont du temps.' : '') : 'Un agent reçoit seul, sans le bouton');
+      const g1 = b.querySelector('#g1'); html(g1, (n > 1 ? '+ ' + SV.ent(n) : 'Ouvrir') + '<small>' + SV.dur(c, 2) + '</small>'); cls(g1, 'non', st.T < c);
+      vis(b.lastChild, parLots()); for (const x of b.lastChild.children) { const oui = x._l === (st.reg.lot || 1); cls(x, 'sel', oui); if (x._oui !== oui) { x._oui = oui; x.setAttribute('aria-pressed', oui); } }
     });
     bloc('leviers', ouv && (a.kMax > 0 || a.qMax > 0), () => {
       const b = el('div', 'bloc');
-      b.l1 = levier('Pièces exigées', () => (a_().k ? 'Arrivées ' + SV.fois(1 / (1 - Math.min(0.85, a_().miss * a_().k))) : 'Aucune pièce. L’usager est cru.') + (SV.a(st, 'ticket') ? (a_().k ? '. ' : ' ') + 'Réclamations : ' + SV.pct(C(a_().R, 0, 1)) + (a_().k ? ', + ' + 20 * a_().k + ' % plus vite' : '') : ''), () => [a_().k, a_().kMax], v => { a_().k = C(v, 0, a_().kMax); }); b.appendChild(b.l1); return b;
+      b.l1 = levier('Pièces exigées', () => (a_().k ? 'Arrivées ' + SV.fois(1 / (1 - Math.min(0.85, a_().miss * a_().k))) : 'Aucune pièce. L’usager est cru.') + (SV.a(st, 'ticket') ? (a_().k ? '. ' : ' ') + 'Réclamations : ' + Math.round(C(a_().R, 0, 1) * 100) + ' sur 100' + (a_().ctrlFaits ? ' avant contrôle' : '') + (a_().k ? ', + ' + Math.round(20 * a_().k / (1 + 2.2 * (1 - a_().d * (1 - 0.13 * a_().q)) + 1.5 * C((a_().Wr - A1.pal(st).ref) / A1.pal(st).ref, 0, 2))) + ' % plus vite' : '') : ''), () => [a_().k, a_().kMax], v => { a_().k = C(v, 0, a_().kMax); }); b.appendChild(b.l1); return b;
     }, b => {
       vis(b.l1, a.kMax > 0); b.l1.maj();
       if (a.qMax > 0 && !b.l2) {
-        b.l2 = levier('Dossiers simples d’abord', () => a_().q ? 'Mesure − ' + 13 * a_().q + NB + '%. Oubliés : ' + SV.ent(a_().O) : 'Chacun son tour' + (a_().O > 1 ? '. Oubliés : ' + SV.ent(a_().O) : ''), () => [a_().q, a_().qMax], v => { a_().q = C(v, 0, a_().qMax); }); b.appendChild(b.l2);
-        b.l3 = el('div', 'ligne', '<div><h3>Dossiers oubliés</h3><p></p></div><button class="pt clair">Classer<small>sans suite</small></button>'); b.l3.querySelector('button').onclick = () => { if (A1.classer(st)) { SV.Son.tampon(); vib(); } }; b.appendChild(b.l3);
+        b.l2 = levier('Dossiers simples d’abord', () => a_().q ? 'Attente mesurée − ' + 13 * a_().q + NB + '%. Oubliés : ' + SV.ent(a_().O) : 'Chacun son tour' + (a_().O > 1 ? '. Oubliés : ' + SV.ent(a_().O) : ''), () => [a_().q, a_().qMax], v => { a_().q = C(v, 0, a_().qMax); }); b.appendChild(b.l2);
+        b.l3 = el('div', 'ligne', '<div><h3>Dossiers oubliés</h3><p></p></div><button class="pt clair">Classer<small>sans suite</small></button>'); D.toucher(b.l3.querySelector('button'), () => { if (!A1.classer(st)) return false; SV.Son.tampon(); vib(); UI.maj(true); }); b.appendChild(b.l3);
       }
       if (b.l2) { b.l2.maj(); vis(b.l3, SV.a(st, 'sanssuite') && a.O >= 1); txt(b.l3.querySelector('p'), SV.ent(a.O) + ', soit ' + SV.dur(a.O * A1.pal(st).ref * 1.5 * st.gT, 1) + ' à gagner'); }
     });
@@ -186,14 +194,17 @@
     majPorte();
   }
   const a_ = () => st.a1 || A1.neuf();
+  /* Achat par lots : proposé quand un par un devient long. */
+  const LOTS = [1, 10, 100, 'max'], parLots = () => a_().c >= 8 || a_().p > 0;
+  const lotG = () => { const l = parLots() ? st.reg.lot || 1 : 1; return l === 'max' ? Math.max(1, A1.maxG(st)) : l; };
   let tl = ''; function taille(t) { if (t === tl) return; tl = t; document.body.dataset.taille = t; SV.Scene.mesurer(); setTimeout(SV.Scene.mesurer, 420); }
   let porte = null;
   function majPorte() {
     const a = st.a1, v = !!(a && a.ctrl);
     if (v && !porte) {
-      porte = el('button'); porte.id = 'porte'; const doigts = new Set(), f = o => { A1.tenirPorte(st, o); cls(porte, 'tenue', !!(st.a1 && st.a1.porte)); SV.Son.porte(!o); };
-      porte.addEventListener('pointerdown', e => { e.preventDefault(); try { porte.setPointerCapture(e.pointerId); } catch (x) { } doigts.add(e.pointerId); if (doigts.size === 1) { f(true); vib(); } }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) porte.addEventListener(n, e => { doigts.delete(e.pointerId); if (!doigts.size && st.a1 && st.a1.porte) f(false); });
-      porte.addEventListener('contextmenu', e => e.preventDefault()); porte.addEventListener('keydown', e => { if (e.key === ' ' && !e.repeat) f(true); }); porte.addEventListener('keyup', () => f(false)); E.basx.appendChild(porte);
+      porte = el('button'); porte.id = 'porte'; const f = o => { A1.tenirPorte(st, o); cls(porte, 'tenue', !!(st.a1 && st.a1.porte)); SV.Son.porte(!o); };
+      D.tenir(porte, n => { if (n === 1) { f(true); vib(); } }, n => { if (!n && st.a1 && st.a1.porte) f(false); });
+      porte.addEventListener('keydown', e => { if (e.key === ' ' && !e.repeat) f(true); }); porte.addEventListener('keyup', () => f(false)); E.basx.appendChild(porte);
     } else if (!v && porte) { porte.remove(); porte = null; }
     if (porte) { const k = a.ctrl; txt(porte, k.on ? (a.porte ? 'Porte tenue. ' + SV.ent(a.dehors) + ' ' + pl(a.dehors, 'usager') + ' dehors' : 'Contrôle, encore ' + Math.ceil(45 - k.t) + NB + 's. Tenir la porte') : 'Contrôle dans ' + Math.ceil(-k.t) + NB + 's. Tenir la porte'); cls(porte, 'tenue', a.porte); }
   }
@@ -246,20 +257,24 @@
     });
     bloc('service', true, () => {
       const b = el('div', 'bloc', '<div class="ligne"><div><h3></h3><p></p></div><button class="pt" id="rf"></button><button class="pt clair" id="rv"></button></div>');
-      b.querySelector('#rf').onclick = () => { if (sel >= 0 && A2.renforcer(st, sel)) { SV.Son.clic(); vib(); UI.maj(true); } else mot('Temps gagné insuffisant'); };
-      b.querySelector('#rv').onclick = () => { if (sel < 0) return; if (s_().r[sel] !== null) { renvoi(sel, s_().r[sel]); viser = false; } else viser = !viser; SV.Son.clic(); UI.maj(true); }; return b;
+      D.toucher(b.querySelector('#rf'), suite => { if (sel < 0 || st.modal) return false; if (A2.renforcer(st, sel)) { SV.Son.clic(); vib(); UI.maj(true); return true; } if (!suite) manque(A2.cout(st, sel)); return false; }, true);
+      D.toucher(b.querySelector('#rv'), () => { if (sel < 0) return false; if (s_().r[sel] !== null) { renvoi(sel, s_().r[sel]); viser = false; } else viser = !viser; SV.Son.clic(); vib(); UI.maj(true); }); return b;
     }, b => {
       const rf = b.querySelector('#rf'), rv = b.querySelector('#rv'), ok = sel >= 0 && sel < s.ns;
       vis(rf, ok); vis(rv, ok && SV.a(st, 'renvoi'));
       if (!ok) { txt(b.querySelector('h3'), 'Toucher un service'); txt(b.querySelector('p'), SV.a(st, 'renvoi') ? 'Ou glisser d’un service à l’autre pour y renvoyer ses dossiers.' : 'Pour en voir la charge, ou le renforcer.'); return; }
       const S = A2.SERV[sel], e = A2.EXT[s.lv], c = A2.cout(st, sel); txt(b.querySelector('h3'), viser ? 'Renvoyer vers quel service ?' : S.nom);
       txt(b.querySelector('p'), f ? 'Charge ' + SV.pct(Math.min(9.99, f.lam[sel] / f.mu[sel])) + ', référence ' + SV.dur(S.ref * e.rm * 1440, 1) + (s.r[sel] !== null ? '. Renvoie 60 % vers ' + A2.SERV[s.r[sel]].nom : '') + '. Renforcé : + ' + SV.dec(Math.max(0, gainRenfort(s, sel) * 100), 0) + ' % de temps gagné.' : '');
-      const h = 'Renforcer<small>' + SV.dur(c, 2) + '</small>'; if (rf._h !== h) { rf._h = h; rf.innerHTML = sup(h); } cls(rf, 'non', st.T < c); txt(rv, s.r[sel] !== null ? 'Retirer' : viser ? 'Annuler' : 'Renvoyer');
+      html(rf, 'Renforcer<small>' + SV.dur(c, 2) + '</small>'); cls(rf, 'non', st.T < c); txt(rv, s.r[sel] !== null ? 'Retirer' : viser ? 'Annuler' : 'Renvoyer');
     });
-    bloc('antic', s.aMax > 0, () => { const b = el('div', 'bloc', '<h3></h3><p></p><input type="range" id="antic" min="0" step="1" aria-label="Anticipation, en jours">'); b.lastChild.oninput = e => { s_().a = +e.target.value; s_().f = null; maja(b); }; b.lastChild.onpointerdown = () => { b._pris = 1; }; b.lastChild.onpointerup = b.lastChild.onpointercancel = () => { b._pris = 0; }; return b; }, maja);
-    function maja(b) { const i = b.lastChild; if (i.max !== String(s_().aMax)) i.max = s_().aMax; if (!b._pris && +i.value !== s_().a) i.value = s_().a; txt(b.children[0], s_().a ? 'Décider ' + s_().a + (s_().a > 1 ? ' jours' : ' jour') + ' avant la demande' : 'Décider à la demande'); txt(b.children[1], 'Erreurs : ' + SV.pct(1 - Math.exp(-s_().a * s_().V / 20)) + (s_().ns > 5 ? '. Les recours vont à la Justice.' : '. Elles ne sont pas comptées comme des attentes.')); }
+    bloc('antic', s.aMax > 0, () => { const b = el('div', 'bloc', '<h3></h3><p></p><input type="range" id="antic" min="0" step="1" aria-label="Anticipation, en jours"><div class="bouts"><span>À la demande</span><span></span></div>'); const i = b.children[2]; i.oninput = e => { s_().a = +e.target.value; s_().f = null; maja(b); }; i.onpointerdown = () => { b._pris = 1; }; i.onpointerup = i.onpointercancel = () => { b._pris = 0; }; return b; }, maja);
+    function maja(b) { const i = b.children[2]; txt(b.lastChild.lastChild, s_().aMax + ' jours avant'); if (i.max !== String(s_().aMax)) i.max = s_().aMax; if (!b._pris && +i.value !== s_().a) i.value = s_().a; txt(b.children[0], s_().a ? 'Décider ' + s_().a + (s_().a > 1 ? ' jours' : ' jour') + ' avant la demande' : 'Décider à la demande'); txt(b.children[1], 'Décisions erronées : ' + SV.pct(1 - Math.exp(-s_().a * s_().V / 20)) + (s_().ns > 5 ? '. Les recours vont à la Justice.' : '. Elles ne sont pas comptées comme des attentes.')); }
     bloc('notes', true, () => { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:9px'; return d; }, b => majNotes(b));
-    ordre(['service', 'antic', 'notes']);
+    /* Ce que fait l'automate, et pourquoi il attend. */
+    bloc('auto2', !!s.auto, () => el('div', 'bloc', '<h3>Crédits reconductibles</h3><p></p>'), b => {
+      const [i, c] = A2.vise(st); txt(b.children[1], 'Renforcent seuls les services chargés à plus de 78 %. ' + (i < 0 ? 'Aucun ne l’est.' : c < st.T * 0.25 ? 'En cours : ' + A2.SERV[i].nom + '.' : 'Prochain : ' + A2.SERV[i].nom + ', dès que son prix, ' + SV.dur(c, 2) + ', tient dans un quart du temps gagné.'));
+    });
+    ordre(['service', 'antic', 'notes', 'auto2']);
   }
   const s_ = () => st.a2 || A2.neuf();
 
@@ -274,15 +289,15 @@
     bloc('notes', !v.fin, () => { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:9px'; return d; }, b => majNotes(b));
     bloc('liste', true, () => {
       const d = el('div'); invs = INV.L.map((l, i) => {
-        if (!v.o[i]) return null; const r = el('div', 'inv', '<button class="q"><b></b><span></span><em><i></i></em></button><button class="dis"><i></i>Dissuader<small></small></button>'); txt(r.querySelector('b'), l.n); r.children[0].onclick = () => { INV.choisir(st, i); SV.Son.clic(); vib(); UI.maj(true); };
-        maintien(r.children[1], () => { const c = INV.coutD(st, i); return st.inv && !st.modal && st.T >= c.T && st.E >= c.E; }, () => { if (INV.dissuader(st, i)) { SV.Son.tampon(); vib(); clore(i); } }); d.appendChild(r); return r;
+        if (!v.o[i]) return null; const r = el('div', 'inv', '<button class="q"><b></b><span></span><em><i></i></em></button><button class="dis"><i></i>Dissuader<small></small></button>'); txt(r.querySelector('b'), l.n); D.toucher(r.children[0], () => { INV.choisir(st, i); SV.Son.clic(); vib(); UI.maj(true); });
+        maintien(r.children[1], () => { const c = INV.coutD(st, i); return st.inv && !st.modal && st.T >= c.T && st.E >= c.E; }, () => { if (INV.dissuader(st, i)) { SV.Son.tampon(); vib(); clore(i); } }, () => { const c = INV.coutD(st, i); manque(c.T, c.E); }); d.appendChild(r); return r;
       }); return d;
     }, () => invs.forEach((r, i) => {
       if (!r) return; const l = INV.L[i], c = INV.coutD(st, i); if (!v.o[i]) { clore(i); return; }
       txt(r.querySelector('.q span'), SV.dec(v.N[i], 1) + NB + 'Md de personnes, ' + SV.dur(l.D * 525600) + '. ' + l.eff + '.'); const w = Math.min(100, v.N[i] / 14 * 100).toFixed(1) + '%', b = r.querySelector('em i'); if (b._w !== w) { b._w = w; b.style.width = w; }
       cls(r, 'sel', v.sel === i); const p = st.T >= c.T && st.E >= c.E; cls(r.children[1], 'non', !p);
       const d = SV.debits(st), t = Math.max(c.T > st.T ? (d.T > 0 ? (c.T - st.T) / d.T : Infinity) : 0, c.E > st.E ? (c.E - st.E) / Math.max(1, d.E) : 0);
-      txt(r.children[1].lastChild, p ? 'maintenir' : st.drap.f_colis ? (c.E > st.E ? 'temps mort' : 'temps gagné') + ' : pas encore' : t < 2592000 ? 'dans ' + SV.durS(t * (SV.a(st, 'estimee') ? 0.5 : 1)) : 'coût ' + SV.dur(c.T > st.T ? c.T : c.E, 2));
+      txt(r.children[1].querySelector('small'), p ? 'maintenir' : st.drap.f_colis ? (c.E > st.E ? 'temps mort' : 'temps gagné') + ' : pas encore' : t < 2592000 ? 'dans ' + SV.durS(t * (SV.a(st, 'estimee') ? 0.5 : 1)) : 'coût ' + SV.dur(c.T > st.T ? c.T : c.E, 2));
     }));
     ordre(['repos', 'liste', 'notes']);
   }
@@ -292,8 +307,8 @@
   /* ---------- acte III ---------- */
   function panneau3() {
     const a = st.a3;
-    bloc('affect', a.phase === 'relief' && a.xOn && !a.fin, () => { const b = el('div', 'bloc', '<h3></h3><p></p><input type="range" id="affect" min="0" max="100" step="5" aria-label="Part des guichets affectés">'); b.lastChild.value = Math.round(st.a3.x * 100); b.lastChild.oninput = e => { if (st.a3) st.a3.x = e.target.value / 100; m(b); }; const m = b.m = q => { if (!st.a3) return; txt(q.children[0], 'Guichets affectés : ' + Math.round(st.a3.x * 100) + NB + '%'); txt(q.children[1], SV.dec(A3.rate(st), 1) + ' dépôts par seconde. Le reste est inoccupé.'); }; return b; }, b => b.m(b));
-    bloc('seuil', a.phase === 'relief' && a.auto && !a.fin, () => { const b = el('div', 'bloc'); b.l = levier('Appel automatique', () => 'Dès que ' + st.a3.seuil + (st.a3.seuil > 1 ? ' cases sont chargées' : ' case est chargée') + '. Dernier record : ' + SV.ent(st.a3.best) + '.', () => [st.a3.seuil, 28], v => { st.a3.seuil = C(v, 1, 28); }); b.appendChild(b.l); return b; }, b => b.l.maj());
+    bloc('affect', a.phase === 'relief' && a.xOn && !a.fin, () => { const b = el('div', 'bloc', '<h3></h3><p></p><input type="range" id="affect" min="0" max="100" step="5" aria-label="Part des guichets affectés"><div class="bouts"><span></span><span></span></div>'); b.children[2].value = Math.round(st.a3.x * 100); b.children[2].oninput = e => { if (st.a3) st.a3.x = e.target.value / 100; m(b); }; const m = b.m = q => { if (!st.a3) return; txt(q.children[0], 'Guichets affectés : ' + SV.dec(A3.rate(st), 1) + ' dépôts par seconde'); vis(q.children[1], false); const x = Math.round(st.a3.x * 100), [u, w] = q.lastChild.children; txt(u, 'Inoccupés ' + (100 - x) + ' % : temps mort'); txt(w, 'Affectés ' + x + ' % : dépôts'); }; return b; }, b => b.m(b));
+    bloc('seuil', a.phase === 'relief' && a.auto && !a.fin, () => { const b = el('div', 'bloc'); b.l = levier('Appel automatique', () => { const n = A3.rouges(st.a3), s = st.a3.seuil; return (n < s ? 'Attend ' + s + pl(s, ' case') + pl(s, ' chargée') + '. Pour l’instant : ' + n : 'Appelle la case la plus chargée') + '. Record : ' + SV.ent(st.a3.best) + '.'; }, () => [st.a3.seuil, 28, 1], v => { st.a3.seuil = C(v, 1, 28); }); b.appendChild(b.l); return b; }, b => b.l.maj());
     bloc('aide3', a.phase === 'relief' && !a.fin && !a.xOn, () => el('div', 'bloc', '<p style="font-size:14px">Une attente tombe, une case se charge. À quatre, elle peut être appelée. Plus on attend, plus elle entraîne. Trop chargée, elle part seule.</p>'));
     bloc('notes', a.phase === 'relief' ? !a.fin : a.n >= 12, () => { const d = el('div'); d.style.cssText = 'display:flex;flex-direction:column;gap:9px'; return d; }, b => majNotes(b));
     ordre(['aide3', 'seuil', 'affect', 'notes']);
@@ -332,14 +347,16 @@
     else if (s.acte === 4) { const a = s.a4; if (a.phase === 'appels') { t = a.env && (a.i || a.reel > 13) ? 'Avancer' : 'Suivant'; pale = a.env && !A4.avance(a) || a.ts > 0; } else if (a.phase === 'reste') pale = true; else if (a.phase === 'agenda') pale = a.tev > 0; else ferme = true; }
     else if (s.acte === 5) { const a = s.a5; v = a.phase === 'choix' && A5.fond(s) === 'la' || a.phase === 'finA' || a.phase === 'videA' || a.phase === 'finB' && a.lever; if (a.phase === 'finB') t = 'Se lever'; pale = a.phase === 'finA'; }
     else v = false;
-    vis(b, v); txt(b, t); cls(b, 'pale', pale); cls(b, 'ferme', ferme); vis(E.bas, v || !!E.basx.firstChild);
+    vis(b, v); txt(E.btnT, t); cls(b, 'pale', pale); cls(b, 'ferme', ferme); vis(E.bas, v || !!E.basx.firstChild);
   }
   let tenu = false, tRep = 0, nRep = 0, envoi4 = false;
+  /* Sous le mot, ce que le dernier appui a donné. */
+  let tB = 0; const retour = (x, rep) => { txt(E.btnS, x); const an = rep && E.btnS.getAnimations && E.btnS.getAnimations()[0]; if (an) { an.currentTime = 160; tB = 1.3; return; } E.btnS.classList.remove('vif'); void E.btnS.offsetWidth; E.btnS.classList.add('vif'); tB = 1.3; };
   function presser(rep) {
-    const s = st; if (s.modal) return; let r = 0;
-    if (s.acte === 1) { r = A1.appuyer(s, rep); if (r) { SV.Scene.numero(num()); SV.Son.sonnette(s.a1.phase === 'rouleau', rep ? ++nRep : 0); } }
+    const s = st; if (s.modal) return; let r = 0; const T0 = s.T;
+    if (s.acte === 1) { r = A1.appuyer(s, rep); if (r) { SV.Scene.numero(num()); SV.Son.sonnette(s.a1.phase === 'rouleau', rep ? ++nRep : 0); if (s.drap.ref && s.T > T0) retour('+ ' + SV.dur(s.T - T0), rep); } else if (!rep && s.a1.phase === 'ouvert') retour(s.a1.nuit > 0 ? 'Fermé' : 'Personne à appeler'); }
     else if (s.acte === 2) { if (s.inv && SV.FIN2.appuyer(s)) r = 1; }
-    else if (s.acte === 3) { r = A3.appuyer(s); if (r && s.a3 && s.a3.phase === 'rouleau') SV.Son.sonnette(true); }
+    else if (s.acte === 3) { r = A3.appuyer(s); if (r && s.a3 && s.a3.phase === 'rouleau') SV.Son.sonnette(true); if (s.a3 && s.a3.phase === 'relief' && !s.a3.fin) retour(r ? SV.ent(r) + pl(r, ' rupture') : 'Aucune case chargée'); }
     else if (s.acte === 4) { const e = s.a4; if (!rep) r = A4.appuyer(s); if (r) { SV.Son.sonnette(true); envoi4 = true; } }
     else if (s.acte === 5 && !rep) { const a = s.a5; if (a.phase === 'choix' && a.t > 1.2) { A5.suivant(s); r = 1; } else if (a.phase === 'videA') { A5.videA(s); r = 1; } else if (a.phase === 'finB') { A5.seLever(s); r = 1; } }
     if (r && !rep) vib();
@@ -350,17 +367,15 @@
     const n = Math.floor(a.tb), L = 'BCDEFGHJKLMNPQRSTUVWXYZ'; return L[Math.floor(n / 1000) % L.length] + '-' + String(n % 1000).padStart(3, '0');
   }
   function brancherBouton() {
-    const b = E.btn, doigts = new Set(); let souris = false;
-    b.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); souris = true; doigts.add(e.pointerId); if (doigts.size > 1 && tenu && st.acte === 4) return; SV.Son.reveiller(); b.classList.add('bas'); tenu = true; tRep = 0; try { b.setPointerCapture(e.pointerId); } catch (x) { } if (st.a4) st.a4.tenu = 0; presser(false); });
-    const lache = e => {
-      if (e && e.pointerId !== undefined) { doigts.delete(e.pointerId); if (doigts.size) return; } else doigts.clear();
+    const b = E.btn;
+    const pose = n => { if (n > 1 && tenu && st.acte === 4) return; SV.Son.reveiller(); b.classList.add('bas'); tenu = true; tRep = 0; if (st.a4) st.a4.tenu = 0; presser(false); };
+    const lache = n => {
+      if (n > 0) return;
       if (tenu && tRep < 0.3 && st && st.a4 && (st.a4.phase === 'agenda' && !(st.a4.tev > 0) || A4.avance(st.a4) && !(envoi4 && st.a4.i > 1))) mot('Maintenir le bouton');
       envoi4 = false; tenu = false; b.classList.remove('bas'); if (st && st.a4) st.a4.tenu = 0; };
-    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, lache);
-    b.addEventListener('click', e => { if (souris) { souris = false; return; } presser(false); });
-    b.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) { tenu = true; tRep = 0; presser(false); } } }); b.addEventListener('keyup', lache);
-    b.addEventListener('contextmenu', e => e.preventDefault()); g.addEventListener('blur', lache);
-    UI.lacher = lache;
+    D.tenir(b, pose, lache);
+    b.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) { tenu = true; tRep = 0; presser(false); } } }); b.addEventListener('keyup', () => lache(0)); g.addEventListener('blur', () => lache(0));
+    UI.lacher = () => { D.lacher(); lache(0); };
   }
   function repeter(dt) {
     if (!tenu) return; tRep += dt;
@@ -380,11 +395,12 @@
       s.innerHTML = '<h2>L’objectif est atteint.</h2><p>Le système n’est plus nécessaire. L’Autorité propose deux suites.</p>';
       L = [['elargir', 'Élargir le périmètre', 'Il reste des attentes ailleurs'], ['fin', 'Désinstaller le système', 'La salle rouvrira demain, sans lui']];
     }
-    L.forEach((x, i) => { const b = el('button', 'rep' + (i && m.type === 'zero1' ? ' sec' : ''), '<span></span><small></small>'); pose(b.children[0], x[1]); pose(b.children[1], x[2]); const t0 = performance.now(); b.onclick = e => { if (e.detail ? coup - t0 < 700 || coup - avant < 600 : performance.now() - t0 < 450) return; SV.Son.tampon(); vib(); if (m.type === 'cas') SV.repondreCas(st, x[0]); else SV.zero1(st, x[0]); UI.carte(); UI.maj(true); }; s.appendChild(b); });
+    L.forEach((x, i) => { const b = el('button', 'rep' + (i && m.type === 'zero1' ? ' sec' : ''), '<span></span><small></small>'); pose(b.children[0], x[1]); pose(b.children[1], x[2]); const t0 = performance.now(); b.onclick = () => { if (coup > t0 ? coup - t0 < 700 || coup - avant < 600 : performance.now() - t0 < 450) return; SV.Son.tampon(); vib(); if (m.type === 'cas') SV.repondreCas(st, x[0]); else SV.zero1(st, x[0]); UI.carte(); UI.maj(true); }; s.appendChild(b); });
     E.carte.textContent = ''; E.carte.appendChild(s); E.carte.hidden = false;
   };
   let suiteF = null;
-  UI.feuille = function (h, f) { suiteF = f || null; if (typeof h === 'string') E.fc.innerHTML = sup(h); else { E.fc.textContent = ''; E.fc.appendChild(h); } E.feuille.hidden = false; E.fc.scrollTop = 0; };
+  UI.feuille = function (h, f) { suiteF = f || null; if (typeof h === 'string') E.fc.innerHTML = sup(h); else { E.fc.textContent = ''; E.fc.appendChild(h); } E.feuille.hidden = false; E.fc.scrollTop = 0; suiteFe(); };
+  const suiteFe = () => cls(E.fc, 'suite', E.fc.scrollHeight - E.fc.clientHeight - E.fc.scrollTop > 12);      // il reste du texte plus bas
   const fermerF = UI.fermer = () => { E.feuille.hidden = true; const f = suiteF; suiteF = null; if (f) f(); };
   const ech = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   UI.reglement = function () {
@@ -402,46 +418,63 @@
         const M = ['ticket', 'aboutis', 'debout', 'tableau', 'sas', 'mediane', 'mot'].filter(i => SV.a(s, i));
         h = '<h2>Attente</h2><p>Le temps entre l’arrivée d’un usager et son appel : la file divisée par le nombre d’usagers reçus. Une seconde ici vaut une minute en mairie.</p>' + dl([['Usagers dans la file', SV.ent(a.L)], ['Reçus par seconde', SV.dec(a.thr)], ['Arrivées par seconde', SV.dec(A1.lam(s))], ['Référence de l’Autorité', A1.pal(s).ref + NB + 'min']].concat(M.length || a.q ? [['Part de l’attente retenue', SV.pct(A1.dT(s))]] : []).concat([['Un usager renonce après', SV.dur(a.P) + ' environ']]));
         if (M.length) h += '<p>Notes qui retirent une part de l’attente : ' + M.map(i => '« ' + ech(SV.NOTE[i].n) + ' »').join(', ') + '.</p>';
-      } else if (s.acte === 2 && s.a2.phase === 'reseau') h = '<h2>Attente moyenne</h2><p>Attente = durée × variabilité ÷ marge, par service, moins les jours d’anticipation. Elle est négative quand la réponse part avant la demande.</p>' + dl([['Part retenue', SV.pct(s.a2.d)], ['Anticipation', ech(s.a2.a) + NB + 'j'], ['Dossiers par seconde', s.a2.f ? SV.ent(s.a2.f.som) : '—']]);
+      } else if (s.acte === 2 && s.a2.phase === 'reseau') h = '<h2>Attente moyenne</h2><p>Attente = durée × variabilité ÷ marge, par service' + (s.a2.aMax ? ', moins les jours d’anticipation. Elle est négative quand la réponse part avant la demande' : '') + '.</p>' + dl([['Part retenue', SV.pct(s.a2.d)]].concat(s.a2.aMax ? [['Anticipation', ech(s.a2.a) + NB + 'j']] : [], [['Dossiers par seconde', s.a2.f ? SV.ent(s.a2.f.som) : '—']]));
       else if (s.acte === 2 && s.inv.fin < 2) h = '<h2>Attente moyenne</h2><p>Durée moyenne des attentes encore ouvertes, pondérée par le nombre de personnes. Une ligne fermée n’attend plus.</p>' + dl([['Lignes ouvertes', String(INV.ouvertes(s.inv))], ['Attentes en cours', SV.dec(INV.S(s.inv), 1) + NB + 'Md'], ['Attentes créées par attente satisfaite', SV.dec(INV.b(s.inv), 2)]].concat(A5.fond(s) === 'la' ? [['Écart d’arrondi', '1 usager']] : []));
       else if (s.acte === 3 && s.a3.phase === 'relief' && !s.a3.fin) h = '<h2>' + A3.STRATES[s.a3.s].nom + '</h2><p>Une cascade appelée vaut sa taille à la puissance 1,6. Une case qui cède seule ne vaut que sa taille.</p>' + dl([['Une case cède seule à', ech(s.a3.R)], ['Plus longue cascade', SV.ent(s.a3.best)], ['Attentes déposées par seconde', SV.dec(A3.rate(s), 1)]]);
     } else if (k === 'T') {
-      if (s.acte === 1) { const ref = A1.pal(s).ref; h = '<h2>Temps gagné</h2><p>Chaque usager reçu rapporte la référence moins son attente mesurée. Au moins un cinquième de la référence.</p>' + dl([['Référence', ref + NB + 'min'], ['Attente mesurée', SV.dur(a.Wm)], ['Usagers reçus par seconde', SV.dec(a.thr)], ['Label accueil', '+' + NB + 4 * a.label + NB + '%'], ['Gagné depuis l’installation', SV.dur(s.Ttot)]]); }
-      else h = '<h2>Temps gagné</h2><p>' + (s.acte === 2 && s.a2.phase === 'reseau' ? 'Chaque dossier traité par un service rapporte la référence de ce service moins l’attente. Un dossier reçu quatre fois compte quatre fois.' : s.acte === 2 ? 'Chaque attente satisfaite rapporte son délai entier.' : 'Chaque attente appelée rapporte le délai qu’il lui restait.') + '</p>' + dl([['Par seconde', SV.dur(SV.debits(s).T)], ['Gagné depuis l’installation', SV.dur(s.Ttot)]]);
+      if (s.acte === 1) { const ref = A1.pal(s).ref; h = '<h2>Temps gagné</h2><p>Chaque usager reçu rapporte la référence moins son attente mesurée. Au moins un cinquième de la référence.</p>' + dl([['Référence', ref + NB + 'min'], ['Attente mesurée', SV.dur(a.Wm)], ['Usagers reçus par seconde', SV.dec(a.thr)]].concat(a.label ? [['Label accueil', '+' + NB + 4 * a.label + NB + '%']] : [], [['Gagné depuis l’installation', SV.dur(s.Ttot)]])); }
+      else h = '<h2>Temps gagné</h2><p>' + (s.acte === 2 && s.a2.phase === 'reseau' ? 'Chaque dossier traité par un service rapporte la référence de ce service moins l’attente. Un dossier reçu quatre fois compte quatre fois.' : s.acte === 2 ? 'Chaque attente satisfaite rapporte son délai, multiplié par le rendement. Le rendement baisse quand les attentes s’accumulent.' : 'Chaque attente appelée rapporte le délai qu’il lui restait.') + '</p>' + dl([['Par seconde', SV.dur(SV.debits(s).T)], ['Gagné depuis l’installation', SV.dur(s.Ttot)]]);
     } else if (k === 'E') h = '<h2>Temps mort</h2><p>' + (s.acte === 1 ? 'Le temps des agents qui n’ont personne à recevoir. Ils classent, ils arrosent, ils ont des idées. Un système plein n’a pas le temps de réfléchir.' : 'La capacité inoccupée. C’est elle qui paie les décisions.') + '</p>' + (s.acte === 1 ? dl([['Guichets', SV.ent(a.c)], ['Part inoccupée', SV.pct(1 - a.rho)], ['Par seconde', SV.dur(SV.debits(s).E)]]) : dl([['Par seconde', SV.dur(SV.debits(s).E)]]));
     else if (k === 'D') h = '<h2>Durée</h2><p>Temps passé par dossier, divisé par le nombre de files fusionnées. Une file unique vaut mieux que deux files séparées.</p>' + dl([['Temps par dossier', SV.dec(A1.S(s)) + NB + 'min'], ['Files fusionnées', '×' + NB + SV.dec(a.gM)]]);
     else if (k === 'V') h = '<h2>Variabilité</h2><p>Les usagers n’arrivent pas à intervalles réguliers et n’ont pas la même question. À 1, ils sont humains. À 0, personne n’attendrait jamais.</p>';
     else if (k === 'M') h = '<h2>Marge</h2><p>Part du temps où les agents n’ont personne. Quand elle tend vers zéro, l’attente tend vers l’infini. Un système utilisé à 100 % est un système arrêté.</p>' + dl([['Occupation', SV.pct(a.rho)], ['Marge', SV.pct(1 - a.rho)]]);
-    else if (k === 'V2') h = '<h2>Variabilité</h2><p>Ce qui reste d’imprévisible chez les usagers. Elle allonge toutes les files, et elle rend les décisions anticipées fausses.</p>';
+    else if (k === 'V2') h = '<h2>Variabilité</h2><p>Ce qui reste d’imprévisible chez les usagers. Elle allonge toutes les files' + (s.a2 && s.a2.aMax ? ', et elle rend les décisions anticipées fausses' : '') + '.</p>';
     else if (k === 'ER') h = '<h2>Erreurs</h2><p>Part des décisions anticipées qui ne correspondent à aucune demande. Elles ne rapportent rien' + (s.a2 && s.a2.ns > 5 ? ' et créent des recours, reçus par la Justice' : '') + '. Moins d’anticipation, ou des usagers plus prévisibles.</p>';
     else if (k === 'NR') h = '<h2>Non-recours</h2><p>Part des usagers qui ne demandent plus rien. À chaque renvoi, ' + (s.a2 ? SV.dec(6 * s.a2.nrM, 1).replace(/,0$/, '') : 6) + ' % d’entre eux renoncent. Ils n’attendent plus, mais ils ne rapportent plus.</p>';
     if (h) UI.feuille(h);
   }
   function reglages() {
-    const d = el('div', '', '<h2>Réglages</h2>');
-    const opt = (n, get, f) => { const b = el('button', 'opt', '<span></span><b></b>'); pose(b.children[0], n); const m = () => { pose(b.children[1], get()); }; m(); b.onclick = () => { f(); m(); vib(); }; d.appendChild(b); return b; };
-    opt('Son', () => st.reg.son ? 'oui' : 'non', () => { st.reg.son = !st.reg.son; SV.Son.regler(st.reg.son); });
-    if (SV.a(st, 'musique') || st.acte > 1) opt('Musique d’attente', () => st.reg.mus === false ? 'non' : 'oui', () => { st.reg.mus = st.reg.mus === false; SV.Son.musique = st.reg.mus !== false; });
-    opt('Vibration', () => st.reg.vib ? 'oui' : 'non', () => { st.reg.vib = !st.reg.vib; });
+    const d = el('div', '', '<h2>Réglages <small>Version ' + SV.EDITION + '</small></h2>'), R = [], tout = () => R.forEach(m => m());
+    /* get rend oui, non, ou un texte. */
+    const opt = (n, get, f) => {
+      const b = el('button', 'opt', '<span></span><b></b>'); pose(b.children[0], n);
+      const m = () => { const x = get(); pose(b.children[1], x === true ? 'oui' : x === false ? 'non' : x); cls(b, 'oui', x === true); if (typeof x === 'boolean') b.setAttribute('aria-pressed', x); }; m(); R.push(m);
+      b.onclick = () => { f(); tout(); vib(); }; d.appendChild(b); return b;
+    };
+    opt('Son', () => !!st.reg.son, () => { st.reg.son = !st.reg.son; SV.Son.regler(st.reg.son); });
+    opt('Son même en mode Silencieux', () => !SV.Son.silencieux ? 'indisponible ici' : !!st.reg.sil, () => {
+      if (!SV.Son.silencieux) { mot('Demande l’icône d’écran d’accueil, ou Safari, et iOS 16.4'); return; }
+      st.reg.sil = !st.reg.sil; if (st.reg.sil) st.reg.son = SV.Son.actif = true; SV.Son.malgre(st.reg.sil); SV.Son.reveiller(); SV.Son.sonnette(true); if (st.reg.sil) mot('La musique des autres apps se met en pause', 3);
+    });
+    if (SV.a(st, 'musique') || st.acte > 1) opt('Musique d’attente', () => st.reg.mus !== false, () => { st.reg.mus = st.reg.mus === false; SV.Son.musique = st.reg.mus !== false; });
+    opt('Vibration', () => !!st.reg.vib, () => { st.reg.vib = !st.reg.vib; D.vibration(st.reg.vib); });
     const na = st.articles.filter((x, i) => x || (st.herite && st.herite[i])).length; if (na) opt('Règlement', () => na + ' ' + pl(na, 'article'), () => UI.reglement());
     opt('Sauvegarde', () => SV.Sauve.nuage ? 'synchronisée' : SV.Sauve.local ? 'sur cet appareil' : 'impossible', () => copie());
+    if (SV.Edition && SV.Edition.prete) opt('Nouvelle version prête', () => 'installer', () => { if (!SV.Edition.passer() && !SV.Sauve.local) mot('La partie ne s’enregistre pas ici. Copier le code de sauvegarde, puis rouvrir le jeu', 5); });
     let conf = 0; const r = opt('Recommencer depuis le début', () => conf ? 'toucher encore' : '', () => { const t = performance.now(); if (!conf) { conf = t; setTimeout(() => { conf = 0; pose(r.children[1], ''); }, 5000); return; } if (t - conf < 900) return; fermerF(); SV.recommencer(); }); r.style.border = 0;
     const p = el('p', 'jr'); p.style.marginTop = '12px'; pose(p, 'Exercice ' + st.exercice + '. Temps de jeu : ' + SV.durS(st.joue) + '.'); d.appendChild(p); UI.feuille(d);
   }
-  function copie() {
-    const d = el('div', '', '<h2>Sauvegarde</h2><p>La partie s’enregistre seule. Ce texte permet de la transporter.</p><textarea id="sv" spellcheck="false" autocapitalize="off" aria-label="Texte de sauvegarde"></textarea><div class="ligne" style="margin-top:10px"><button class="pt" id="cop" style="margin:0">Copier</button><button class="pt clair" id="imp">Reprendre ce texte</button></div>');
-    const t = d.querySelector('#sv'); const t0v = t.value = SV.Sauve.exporter(st); t.onfocus = () => setTimeout(() => t.select(), 0); t.onblur = () => setTimeout(() => scrollTo(0, 0), 60);
-    d.querySelector('#cop').onclick = async () => { try { await navigator.clipboard.writeText(t.value); mot('Copié'); } catch (e) { t.focus(); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (x) { } mot(ok ? 'Copié' : 'Sélectionné : copier à la main'); } };
+  /* Le code de sauvegarde : le copier d'un côté, le coller de l'autre. arrivee : la partie n'a pas commencé, on ne fait que reprendre. */
+  function copie(arrivee) {
+    const icone = g.navigator.standalone === true || g.matchMedia && g.matchMedia('(display-mode: standalone)').matches;
+    const d = el('div', '', '<h2></h2><p></p><textarea id="sv" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-label="Code de sauvegarde"></textarea><div class="trois"><button class="pt" id="cop">Copier</button><button class="pt clair" id="col">Coller</button><button class="pt clair" id="imp">Reprendre ce code</button></div>');
+    pose(d.children[0], arrivee ? 'Reprendre un dossier' : 'Sauvegarde');
+    pose(d.children[1], arrivee ? 'Coller ici le code copié dans l’autre jeu : Réglages, Sauvegarde, Copier.' : (SV.Sauve.local || SV.Sauve.nuage ? 'La partie s’enregistre seule, ' + (SV.Sauve.local ? 'sur cet appareil' + (SV.Sauve.nuage ? ' et dans votre compte' : '') : 'dans votre compte') + '. ' : 'Ce navigateur ne garde rien : sans ce code, la partie sera perdue. ') + 'Ce code permet de la transporter.' + (icone ? '' : ' L’icône d’écran d’accueil a sa propre sauvegarde : installer l’icône, copier ce code ici, le coller là-bas.'));
+    const t = d.querySelector('#sv'), cop = d.querySelector('#cop'); let t0v = ''; t.onblur = () => setTimeout(() => scrollTo(0, 0), 60);
+    if (arrivee) cop.remove(); else SV.Sauve.code(st).then(c => { t0v = c; if (!t.value) t.value = c; });
+    t.onfocus = () => { if (t.value === t0v) setTimeout(() => t.select(), 0); };
+    cop.onclick = async () => { if (!t0v) return; t.value = t0v; try { await navigator.clipboard.writeText(t0v); mot('Copié'); } catch (e) { t.focus(); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (x) { } mot(ok ? 'Copié' : 'Sélectionné : copier à la main'); } };
+    d.querySelector('#col').onclick = async () => { try { const x = await navigator.clipboard.readText(); if (x) { t.value = x; mot(SV.Sauve.ressemble(x) ? 'Collé' : 'Le presse-papiers ne contient pas de code'); } } catch (e) { t.value = ''; t.focus(); mot('Toucher la case, puis Coller'); } };
     /* Remplacer une partie demande deux touchers, et l'ancienne est mise de côté. */
-    const reprend = (b, lire) => { let vuO = null, t0 = 0; b.onclick = () => { const o = lire(), n = performance.now(); if (!o) { mot('Texte non reconnu'); return; } if (o === 'soi') { mot('Ce dossier est déjà ouvert'); return; } if (!vuO || vuO !== o.id + o.joue) { vuO = o.id + o.joue; t0 = n; pose(b, 'Remplacer (acte ' + o.acte + ', ' + SV.durS(o.joue) + ')'); return; } if (n - t0 < 900) return; fermerF(); SV.remplacer(o); mot('Partie reprise'); }; };
-    reprend(d.querySelector('#imp'), () => t.value.trim() === t0v ? 'soi' : SV.Sauve.importer(t.value));
-    const au = SV.Sauve.autre(); if (au && (au.id !== st.id || au.joue > st.joue)) { const b = el('button', 'opt', '<span></span><b></b>'); b.style.marginTop = '12px'; pose(b.children[0], 'Dossier mis de côté'); pose(b.children[1], 'acte ' + au.acte + ', ' + SV.durS(au.joue)); d.appendChild(b); reprend(b, () => au); }
+    const reprend = (b, lire) => { let vuO = null, t0 = 0; b.onclick = async () => { const n = performance.now(), o = await lire(); if (!o) { mot('Code non reconnu'); return; } if (o === 'soi') { mot('Ce dossier est déjà ouvert'); return; } if (!vuO || vuO !== o.id + o.joue) { vuO = o.id + o.joue; t0 = n; pose(b, (st.joue > 90 ? 'Remplacer' : 'Ouvrir') + ' (acte ' + o.acte + ', ' + SV.durS(o.joue) + ')'); return; } if (n - t0 < 900) return; fermerF(); SV.remplacer(o); mot('Partie reprise'); }; };
+    reprend(d.querySelector('#imp'), () => t0v && t.value.trim() === t0v ? 'soi' : SV.Sauve.lire(t.value));
+    for (const au of SV.Sauve.autres()) if (au && (au.id !== st.id || au.joue > st.joue)) { const b = el('button', 'opt', '<span></span><b></b>'); b.style.marginTop = '12px'; pose(b.children[0], 'Dossier mis de côté'); pose(b.children[1], 'acte ' + au.acte + ', ' + SV.durS(au.joue)); d.appendChild(b); reprend(b, () => au); }
     UI.feuille(d);
   }
 
   /* ---------- fins ---------- */
   UI.fin = function () {
-    if (!st.fini) { E.fin.hidden = true; return; }
+    if (!st.fini) { E.fin.hidden = true; document.body.style.background = ''; return; }
     const f = st.fini, j = new Date(st.finLe), n = new Date(), demain = j.toDateString() !== n.toDateString(); const L = []; let c = 'o';
     const J = 'Nous sommes le ' + jj(n) + ' ' + MOIS[n.getMonth()] + '.';
     if (f === 'B') { c = 'b'; if (demain) L.push(J, 'Personne ne vous attend ici.', 'Vous êtes là quand même.'); else L.push('Vous avez attendu ' + SV.durS(st.joue) + '.'); }
@@ -451,7 +484,7 @@
     E.fin.className = c; E.fin.innerHTML = '<h1>Suivant</h1>'; L.forEach(x => { const p = el('p'); pose(p, x); E.fin.appendChild(p); });
     const b = el('button'); b.textContent = f === '0' ? 'Reprendre avant la désinstallation' : 'Exercice suivant'; b.onclick = () => f === '0' ? SV.reprendreZero() : SV.exerciceSuivant(); E.fin.appendChild(b);
     if (f === '0') { const q = el('button'); q.textContent = 'Exercice suivant'; q.onclick = () => SV.exerciceSuivant(); E.fin.appendChild(q); }
-    E.fin.hidden = false;
+    E.fin.hidden = false; const co = getComputedStyle(E.fin).backgroundColor; document.querySelector('meta[name=theme-color]').content = co; document.body.style.background = co;
   };
 
   /* ---------- ton et mise à jour ---------- */
@@ -459,15 +492,15 @@
   let sc = null;
   UI.scene = function () {
     if (sc === st.scene) return; sc = st.scene; UI.vider(); tl = ''; document.body.dataset.taille = ''; document.body.dataset.scene = sc; document.body.dataset.ton = TON[sc] || 'mairie'; UI.pertes(); SV.Scene.mesurer(); if (sc === 'finale' || sc === 'rouleau') SV.Scene.razFin(); if (sc === 'rouleau' || sc === 'salle') SV.Scene.vider();
-    const m = document.querySelector('meta[name=theme-color]') || document.head.appendChild(Object.assign(document.createElement('meta'), { name: 'theme-color' })); m.content = getComputedStyle(document.body).getPropertyValue('--tete').trim();
+    document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--tete').trim();
   };
   UI.oublier = () => { sc = null; };
   let tH = 0, tP = 0;
   UI.maj = function (force, dt) {
-    dt = dt || 0; if (st.acte === 2 && st.a2.phase === 'reseau' && !st.a2.f) st.a2.f = A2.calc(st.a2, 50); UI.scene(); repeter(dt); tL -= dt; if (fileL.length && (tL <= 0 || fileL.length > 5)) { const l = fileL.shift(); ligne(l); tL = 0.5 + l.x.length / 40; } tH += dt; tP += dt;
+    dt = dt || 0; if (tB > 0) { tB -= dt; if (tB <= 0) txt(E.btnS, ''); } if (st.acte === 2 && st.a2.phase === 'reseau' && !st.a2.f) st.a2.f = A2.calc(st.a2, 50); UI.scene(); repeter(dt); tL -= dt; if (fileL.length && (tL <= 0 || fileL.length > 5)) { const l = fileL.shift(); ligne(l); tL = 0.5 + l.x.length / 40; } tH += dt; tP += dt;
     if (motT > 0) { motT -= dt; if (motT <= 0) E.mot.hidden = true; }
     if (force || tH > 0.1) { tH = 0; majTete(); majBouton(); if (st.a1 && st.a1.ctrl || porte) majPorte(); if (st.acte === 5) surFinB(); }
-    if (force || tP > 0.25) { tP = 0; if (st.fini) { UI.vider(); return; } if (st.acte === 1) panneau1(); else if (st.acte === 2) { if (st.a2.phase === 'reseau') panneau2(); else panneauInv(); } else if (st.acte === 3) panneau3(); else if (st.acte === 5) panneau5(); suite(); }
+    if (force || tP > 0.25) { tP = 0; if (st.fini) { UI.vider(); return; } if (st.acte === 1) panneau1(); else if (st.acte === 2) { if (st.a2.phase === 'reseau') panneau2(); else panneauInv(); } else if (st.acte === 3) panneau3(); else if (st.acte === 5) panneau5(); suite(); D.releve(E.pan); }
   };
   /* Suite du panneau : fondu en bas, et rappel d'une note prête hors de vue. */
   let cible = null;
@@ -478,27 +511,31 @@
   }
 
   UI.init = function () {
-    for (const i of ['app', 'hl', 'hr', 'hv', 'hs', 'hf', 'cpt', 'cT', 'cE', 'menu', 'scene', 'sur', 'log', 'bas', 'basx', 'carte', 'feuille', 'fin', 'mot', 'hap', 'pret']) E[i] = $(i); E.pretb = E.pret.firstChild; E.pretb.onclick = () => { if (cible) cible.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+    for (const i of ['app', 'hl', 'hr', 'hv', 'hs', 'hf', 'cpt', 'cT', 'cE', 'menu', 'scene', 'sur', 'log', 'bas', 'basx', 'carte', 'feuille', 'fin', 'mot', 'pret', 'rep0']) E[i] = $(i); E.log = $('lignes'); E.btnT = $('suivant').querySelector('b'); E.btnS = $('suivant').querySelector('small'); E.pretb = E.pret.firstChild; E.pretb.onclick = () => { if (cible) cible.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
     E.pan = $('panneau'); E.btn = $('suivant'); E.fc = $('fcorps'); E.cTb = E.cT.children[1]; E.cTe = E.cT.querySelector('em'); E.cEb = E.cE.children[1]; E.cEe = E.cE.querySelector('em');
-    SV.Scene.init($('cv')); brancherBouton();
+    SV.Scene.init($('cv')); brancherBouton(); D.init(); D.voile(E.scene, true);      // le relief entier se touche
     $('hud').addEventListener('click', e => { const b = e.target.closest('[data-info]'); if (b) info(b.dataset.info); });
-    E.menu.onclick = reglages; E.log.onclick = () => { if (st.acte === 5 && st.a5.phase !== 'fermer') return; journalComplet(); }; $('ffermer').onclick = fermerF; E.feuille.firstChild.onclick = fermerF;
+    E.menu.onclick = reglages; E.rep0.onclick = () => copie(true); $('log').lastElementChild.onclick = () => { if (st.acte === 5 && st.a5.phase !== 'fermer') return; journalComplet(); }; $('ffermer').onclick = fermerF; E.feuille.firstChild.onclick = fermerF;
     document.addEventListener('keydown', e => { if (e.key === 'Escape') fermerF(); }); E.pan.addEventListener('scroll', suite, { passive: true });
     /* Curseurs : sur iPhone, seul le bouton rond répond ; on fait répondre toute la piste. */
-    const glis = e => { const i = e.target; if (i.type !== 'range' || e.pointerType === 'mouse' || !e.buttons) return; const r = i.getBoundingClientRect(), min = +i.min, max = +i.max, p = +i.step || 1, v = min + Math.round(C((e.clientX - r.left - 15) / (r.width - 30), 0, 1) * (max - min) / p) * p; if (+i.value !== v) { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); } };
-    E.pan.addEventListener('pointerdown', glis); E.pan.addEventListener('pointermove', glis);
-    $('cv').addEventListener('pointerdown', e => {
-      const r = E.scene.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, z = SV.Scene.zone037();
-      if (st.scene === 'relief' && st.a3 && !st.a3.fin) { const i = SV.Scene.caseA(x, y, st.a3.g); if (i === A3.MUR) { toucher037('relief'); return; } if (i >= 0) { const n = A3.appeler(st, i); if (n) { vib(); UI.maj(true); } } return; }
+    const glis = e => { const i = gl.i, r = i.getBoundingClientRect(), min = +i.min, max = +i.max, p = +i.step || 1, v = min + Math.round(C((e.clientX - r.left - 15) / (r.width - 30), 0, 1) * (max - min) / p) * p; if (+i.value !== v) { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); } };
+    let gl = null;      // un doigt qui monte ou descend fait défiler ; un doigt qui part de côté, ou une tape, règle
+    E.pan.addEventListener('pointerdown', e => { gl = e.target.type === 'range' && e.pointerType !== 'mouse' ? { i: e.target, v: e.target.value, x: e.clientX, y: e.clientY, ok: false } : null; });
+    E.pan.addEventListener('pointermove', e => { if (!gl) return; const dx = Math.abs(e.clientX - gl.x); if (dx > 6 && dx > Math.abs(e.clientY - gl.y)) gl.ok = true; if (gl.ok) glis(e); });
+    E.pan.addEventListener('pointerup', e => { if (gl && (gl.ok || Math.hypot(e.clientX - gl.x, e.clientY - gl.y) < 8)) glis(e); gl = null; });
+    E.pan.addEventListener('pointercancel', () => { if (gl && !gl.ok && gl.i.value !== gl.v) { gl.i.value = gl.v; gl.i.dispatchEvent(new Event('input', { bubbles: true })); } gl = null; });
+    E.pan.addEventListener('touchmove', e => { if (gl && gl.ok && e.cancelable) e.preventDefault(); }, { passive: false });      // réglage commencé : la page ne défile plus
+    E.fc.addEventListener('scroll', suiteFe, { passive: true });
+    E.scene.addEventListener('pointerdown', e => {
+      if (e.target.closest && e.target.closest('button')) return; const r = E.scene.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, z = SV.Scene.zone037();
+      if (st.scene === 'relief' && st.a3 && !st.a3.fin) { const i = SV.Scene.caseA(x, y, st.a3.g); if (i === A3.MUR) { toucher037('relief'); return; } if (i >= 0) { const n = A3.appeler(st, i); if (n) { vib(); UI.maj(true); } retour(n ? SV.ent(n) + pl(n, ' rupture') : 'Case pas assez chargée'); } return; }
       if (st.acte === 5 && st.a5) { const l = A5.geste(st); if (l) { SV.dire(st, l); return; } }
       if (z && Math.hypot(x - z.x, y - z.y) < z.r) toucher037(st.acte === 1 ? (st.a1.nuit > 0 ? 'nuit' : SV.a(st, 'debout') ? 'debout' : 'salle') : st.scene === 'graphe' ? 'graphe' : st.scene === 'ciel' ? 'ciel' : st.scene === 'aube' ? 'ciel' : 'salle');
     });
     /* Un clic ne compte que si le doigt s'est posé sur le même bouton : la page peut bouger entre les deux. */
-    let pose = null; const bt = e => e.target.closest ? e.target.closest('button,input,textarea,.fond') : null;
+    let pose = null; const bt = D.bouton;
     document.addEventListener('pointerdown', e => { pose = bt(e); avant = coup; coup = performance.now(); }, true);
     document.addEventListener('click', e => { if (e.isTrusted && e.detail > 0 && bt(e) !== pose) { e.stopPropagation(); e.preventDefault(); } }, true);
-    /* pas de zoom ni de menu système */
-    document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
     g.addEventListener('resize', () => { SV.Scene.mesurer(); });
     SV.on('ligne', recevoir);
   };

@@ -8,10 +8,10 @@
 
   /* D : délai d'une attente (années) ; but : cascades pondérées à atteindre */
   A3.STRATES = [
-    { id: 'eau', nom: 'L’eau', D: 9 / 365, but: 7000 },
-    { id: 'vivant', nom: 'Le vivant', D: 40, but: 22000 },
-    { id: 'roche', nom: 'La roche', D: 5e7, but: 60000 },
-    { id: 'noyaux', nom: 'Les noyaux', D: 6.4e9, but: 40000 }
+    { id: 'eau', nom: 'L’eau', ap: 'appelée', D: 9 / 365, but: 7000 },
+    { id: 'vivant', nom: 'Le vivant', ap: 'appelé', D: 40, but: 22000 },
+    { id: 'roche', nom: 'La roche', ap: 'appelée', D: 5e7, but: 60000 },
+    { id: 'noyaux', nom: 'Les noyaux', ap: 'appelés', D: 6.4e9, but: 40000 }
   ];
   A3.neuf = () => ({
     phase: 'rouleau', t: 0, n: 0, pret: 0, s: 0, g: new Array(n * n).fill(0), pr: 0, x: 0, xOn: 0, r: 2.2, rM: 1, R: 5,
@@ -128,7 +128,7 @@
       else { a.fin = 0.01; a.g.fill(0); a.pr = S.but; SV.emit('zero', 4); }
     }
   };
-  SV.DEBITS[3] = st => ({ T: st.a3.vT * st.gT, E: A3.GUICHETS * A3.idle(st) * st.gE });
+  SV.DEBITS[3] = st => ({ T: st.a3.vT * st.gT, E: st.a3.phase === 'rouleau' && st.a3.t < 22 ? 0 : A3.GUICHETS * A3.idle(st) * st.gE });
   SV.ABS[3] = function (st, eq) {
     const a = st.a3; if (a.fin) return { T: 0, E: 0 };
     const e0 = st.E, t0 = st.T; SV.gagner(st, 0, A3.GUICHETS * A3.idle(st) * eq * 0.5);

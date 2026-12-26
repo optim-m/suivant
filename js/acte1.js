@@ -39,9 +39,7 @@
   A1.coutG = function (st, n) {
     const a = st.a1, cr = A1.cref(st), b = (a.p ? 600 : 480) * A1.pal(st).ref / 47;
     if (a.c === 0 && n === 1) return 300;
-    let s = 0; const pas = Math.max(1, Math.floor(n / 20));
-    for (let i = 0; i < n; i += pas) s += pas * b * Math.pow(1.65, (a.c + i) / cr);
-    return s;
+    const r = Math.pow(1.65, 1 / cr); return b * Math.pow(1.65, a.c / cr) * (Math.pow(r, n) - 1) / (r - 1);      // somme exacte des n prix
   };
 
   /* Pression du bouton. Renvoie le nombre d'usagers appelés. */
@@ -194,7 +192,7 @@
       SV.emit('controle', 2);
       if (m <= ref) {
         const lab = a.label < 6; if (lab) a.label++;
-        SV.dire(st, 'Contrôle satisfaisant : ' + SV.dur(m) + ' constatées pour ' + ref + ' admises. ' + (lab ? 'Label accueil : gains + 4 %.' : ''), 'fort'); SV.plusTard(st, 5, SV.TXT.CTRL_OUI[(a.ctrlFaits - 1) % SV.TXT.CTRL_OUI.length]);
+        SV.dire(st, 'Contrôle satisfaisant : ' + SV.dur(m) + (m >= 0.9917 && m < 1.5 ? ' constatée pour ' : ' constatées pour ') + ref + ' admises. ' + (lab ? 'Label accueil : gains + 4 %.' : ''), 'fort'); SV.plusTard(st, 5, SV.TXT.CTRL_OUI[(a.ctrlFaits - 1) % SV.TXT.CTRL_OUI.length]);
       } else {
         a.sanction = 90;
         SV.dire(st, 'Contrôle défavorable : ' + SV.dur(Math.max(m, ref + 1)) + ' constatées pour ' + ref + ' admises. Gains − 20 % pendant 90 s.', 'alerte'); SV.plusTard(st, 5, SV.TXT.CTRL_NON[(a.ctrlFaits - 1) % SV.TXT.CTRL_NON.length]);
@@ -244,7 +242,7 @@
     const a = st.a1;
     if (a.cas >= 7 || a.phase !== 'ouvert') return;
     if (a.cas === 0 && a.kMax === 0 && a.t < 720) return;              // le premier parle des pièces : on attend qu'elles existent
-    if (a.cas && a.t - (a.tcas || 0) < 90) return;                      // jamais deux cartes à la suite
+    if (a.cas && a.t - (a.tcas || 0) < (a.p > 3 && !SV.visibles(st).some(n => !n.ok || n.ok(st)) ? 25 : 90)) return;      // jamais deux cartes à la suite ; plus serré quand il ne reste rien d'autre à acheter
     if ((a.t >= A1.TCAS[a.cas] || a.p > 3) && a.tj > 15 && a.tj < A1.JOUR - 20 && a.rampe >= 1) { a.tcas = a.t; SV.poserCas(st, a.cas); a.cas++; }
   }
   SV.poserCas = function (st, i) { st.modal = { type: 'cas', i }; SV.emit('cas', i); };
@@ -385,7 +383,7 @@
   N('attestation', 'Attestation d’attestation', 'Elle atteste que l’attestation a été demandée.', st => p(st, 4) && a(st, 'listec'), st => { st.a1.lM *= 1.3; });
   N('lots', 'Traitement par lots', 'Quarante dossiers, une décision.', st => p(st, 4) && a(st, 'mediane'), st => { st.a1.sM *= 0.7; });
   N('mot', 'Révision du vocabulaire', 'Le mot « attente » est retiré des murs. On dira « accueil ». Rien d’autre ne change.', st => p(st, 4) && a(st, 'mediane'), st => { st.a1.d *= 0.9; });
-  N('demat', 'Dématérialisation', 'La salle ferme. Les usagers attendent chez eux.', st => p(st, 4) && a(st, 'lots') && st.a1.cas > 6, st => { fermerSalle(st); });
+  N('demat', 'Dématérialisation', 'La salle ferme. Les usagers attendent chez eux.', st => p(st, 4) && a(st, 'lots'), st => { fermerSalle(st); }, { ok: st => st.a1.cas > 6, non: 'Il faut sept articles au règlement. Un cas particulier est attendu.' });
 
   function signer(st) {
     const a = st.a1;

@@ -3,12 +3,12 @@
   'use strict';
   const SV = g.SV, UI = SV.UI, S = SV.Son, SC = SV.Scene;
   let st = null, dernier = 0, tSauve = 0, tSon = 0, cache = document.hidden, accu = 0, gel = 0;
-  let vuCharge = 0, joueCharge = 0, voulu = false, ailleurs = false, tVis = 0, geste = 0, conflit = false;      // voulu : partie recommencée, reprise ou reconduite par le joueur
+  let vuCharge = 0, joueCharge = 0, voulu = false, ailleurs = false, tVis = 0, geste = 0, conflit = false, tAutre = 0;      // voulu : partie recommencée, reprise ou reconduite par le joueur
 
   SV.etat = () => st;
   function installer(o, silencieux) {
     st = o; st.file = st.file || []; if (st.a4) st.a4.tenu = 0; if (st.a1) st.a1.porte = false;
-    UI.lier(st); UI.oublier(); S.actif = st.reg.son; if (!S.actif) S.dormir(); S.musique = st.reg.mus !== false;
+    UI.lier(st); UI.oublier(); S.actif = st.reg.son; if (!S.actif) S.dormir(); S.malgre(st.reg.sil); S.musique = st.reg.mus !== false;
     UI.scene(); UI.journal(); UI.carte(); UI.fin(); ambiance(true); UI.maj(true); dernier = 0; if (longue()) veiller(); else liberer();
   }
   function nouvelle() { const n = SV.neuf(); n.a1 = SV.A1.neuf(); SV.TXT.INTRO.forEach(l => n.journal.push({ t: 0, x: l })); return n; }
@@ -65,7 +65,7 @@
   function liberer() { try { if (verrou) verrou.release().catch(() => { }); } catch (e) { } verrou = null; }
 
   /* Actions de haut niveau */
-  SV.remplacer = o => { voulu = true; SV.Sauve.garder(st); if (o.modal && o.modal.type === undefined) o.modal = null; S.couper(); installer(o); SV.Sauve.ecrire(o, true); };
+  SV.remplacer = o => { voulu = true; SV.Sauve.garder(st, o); if (o.modal && o.modal.type === undefined) o.modal = null; S.couper(); installer(o); SV.Sauve.ecrire(o, true); };
   SV.recommencer = () => { voulu = true; SV.Sauve.garder(st); S.couper(); const n = nouvelle(); n.reg = st.reg; installer(n); SV.Sauve.ecrire(st, true); };
   SV.exerciceSuivant = () => {
     voulu = true; S.couper(); const f = st.fini, n = SV.suivante(st), L = ['Exercice ' + n.exercice + '. Système de gestion de file d’attente, version 1.0.', 'Objectif : réduire l’attente.' + (n.herite && n.herite.some(x => x) ? ' Le règlement précédent sera relu, article par article.' : '')];
@@ -79,7 +79,7 @@
   function relireLocal() { const o = SV.Sauve.lireLocal(); if (st && o && o.vu > st.vu + 1000) { charger(o); return true; } return false; }
 
   function revenir() {
-    cache = false; dernier = 0; tVis = performance.now(); if (ailleurs) return; if (conflit) UI.fermer();
+    cache = false; dernier = tSauve = 0; tVis = performance.now(); if (ailleurs) return; if (conflit) UI.fermer();
     if (st && !relireLocal()) { absence((Date.now() - st.vu) / 1000); st.vu = Date.now(); UI.fin(); UI.maj(true); }      // un autre onglet a pu avancer entre-temps
     SV.Sauve.relire(distante); if (st && st.reg.son) S.reveiller(); veiller();
   }
@@ -92,7 +92,9 @@
   /* Deux onglets visibles : un seul joue. L'autre s'arrête dès qu'il voit une écriture qui n'est pas la sienne. */
   g.addEventListener('storage', e => {
     if (e.key !== 'suivant.partie' || !e.newValue || cache || ailleurs || !st) return;
-    if (performance.now() - tVis < 3000) { relireLocal(); return; }      // dernière écriture de l'onglet que l'on vient de quitter
+    if (performance.now() - tVis < 3000) {      // écritures de l'onglet que l'on vient de quitter, parfois toutes d'un coup : seule la dernière compte
+      clearTimeout(tAutre); tAutre = setTimeout(() => { if (cache || ailleurs) return; const o = SV.Sauve.lireLocal(); if (o && (o.id !== st.id || o.joue > st.joue)) charger(o); }, 60); return;
+    }
     arreter('dans un autre onglet');
   });
   function arreter(ou) {
@@ -107,7 +109,7 @@
   for (const n of ['pointerdown', 'keydown']) document.addEventListener(n, () => { if (!ailleurs) { geste = performance.now(); SV.Sauve.sale++; } }, true);
 
   /* Une copie a été écrite ailleurs depuis la dernière fois. Elle est prise d'office si rien d'important n'a été joué ici ; sinon, le joueur choisit. */
-  function prendre(w) { if (w.id !== st.id || st.joue > w.joue) SV.Sauve.garder(st); S.couper(); SV.Sauve.accepter(w.vu); charger(w); SV.dire(st, 'Dossier retrouvé.'); SV.Sauve.ecrire(st, true); }
+  function prendre(w) { if (w.id !== st.id || st.joue > w.joue) SV.Sauve.garder(st, w); S.couper(); SV.Sauve.accepter(w.vu); charger(w); SV.dire(st, 'Dossier retrouvé.'); SV.Sauve.ecrire(st, true); }
   SV.Sauve.oisif = () => Math.round(performance.now() - geste);
   function distante(w, base, oisif) {
     if (cache || ailleurs) return;                                                           // relu au retour ; d'ici là, rien n'est écrit à distance
@@ -117,12 +119,15 @@
     if (propre || !voulu && st.joue < 90 && st.exercice === 1) { prendre(w); return; }
     let fait = false; const d = document.createElement('div'), qui = o => 'exercice ' + o.exercice + ', acte ' + o.acte + ', ' + SV.durS(o.joue);
     d.innerHTML = '<h2>Deux dossiers pour le même usager</h2><p>Cette partie a aussi été jouée ailleurs. Un seul dossier peut rester ouvert. L’autre sera mis de côté.</p>';
-    [['Ouvrir l’autre', w, () => prendre(w)], ['Garder celui-ci', st, () => { if (w.id !== st.id || w.joue > st.joue) SV.Sauve.garder(w); SV.Sauve.accepter(w.vu); SV.Sauve.ecrire(st, true); }]].forEach(([t, o, f]) => {
+    [['Ouvrir l’autre', w, () => prendre(w)], ['Garder celui-ci', st, () => { if (w.id !== st.id || w.joue > st.joue) SV.Sauve.garder(w, st); SV.Sauve.accepter(w.vu); SV.Sauve.ecrire(st, true); }]].forEach(([t, o, f]) => {
       const b = document.createElement('button'); b.className = 'opt'; b.type = 'button'; b.innerHTML = '<span></span><b></b>'; b.children[0].textContent = t; b.children[1].textContent = qui(o); b.onclick = () => { if (fait) return; fait = true; UI.fermer(); f(); }; d.appendChild(b);
     });
     conflit = true; UI.feuille(d, () => { conflit = false; });
   }
 
+  /* Ce que la mise à jour du jeu attend : une partie écrite, et plus rien écrit ensuite. Une partie qui ne s'écrit pas n'est jamais abandonnée. */
+  SV.poser = () => { if (st && !ailleurs) { UI.lacher(); SV.Sauve.ecrire(st, true); if (!SV.Sauve.local) return false; } ailleurs = true; S.dormir(); return true; };
+  SV.regarde = () => !!longue();      // une scène qui se regarde sans toucher l'écran : pas de mise à jour à ce moment-là
   function demarrer() {
     for (const i of ['app', 'carte', 'feuille', 'fin']) document.getElementById(i).addEventListener('click', () => { });      // Safari n'agrandit pas ce qui se clique
     UI.init(); tVis = performance.now(); requestAnimationFrame(boucle); const o = SV.Sauve.lireLocal();

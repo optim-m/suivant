@@ -2,6 +2,7 @@
 (function (g) {
   'use strict';
   const SV = g.SV = g.SV || {};
+  SV.EDITION = '2.0';                // version du jeu, écrite par test/edition.js (à ne pas confondre avec SV.VERSION, le format des parties)
 
   SV.clamp = (x, a, b) => x < a ? a : x > b ? b : x;
   SV.lerp = (a, b, t) => a + (b - a) * t;

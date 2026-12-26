@@ -6,15 +6,23 @@
 <meta name="claude:search" content="Suivant, jeu incrémental en français pour téléphone. On y tient la file d'attente d'une mairie avec un seul bouton. Textes brefs, dessins simples, son synthétisé, sauvegarde automatique. Dans la lignée des jeux de gestion minimalistes à découverte progressive.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Suivant">
+<meta name="theme-color" content="#1d4d3f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icones/icone-192.png">
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
 <link rel="preload" href="polices/b612-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="polices/b612-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=2.0">
 </head>
 <body data-ton="mairie" data-scene="rouleau">
+<div id="barre"></div>
 <div id="app">
   <header id="hud">
-    <div class="tete"><span id="hl">Attente</span><span id="hr"></span><button id="menu" type="button" aria-label="Réglages" hidden><i></i><i></i><i></i></button></div>
+    <div class="tete"><span id="hl">Attente</span><span id="hr"></span><button id="rep0" type="button" hidden>Reprendre un dossier</button><button id="menu" type="button" aria-label="Réglages" hidden><i></i><i></i><i></i></button></div>
     <div class="val"><button id="hv" class="grand" type="button" data-info="W">52 min</button><div id="hs"></div></div>
     <div id="hf" hidden></div>
     <div id="cpt" hidden>
@@ -23,30 +31,31 @@
     </div>
   </header>
   <div id="scene"><canvas id="cv"></canvas><div id="sur"></div></div>
-  <button id="log" type="button" aria-label="Journal"></button>
+  <div id="log"><div id="lignes"></div><button type="button" aria-label="Journal"></button></div>
   <main id="panneau"></main>
   <div id="pret" hidden><button type="button"></button></div>
-  <footer id="bas"><div id="basx"></div><button id="suivant" type="button">Suivant</button></footer>
+  <footer id="bas"><div id="basx"></div><button id="suivant" type="button"><b>Suivant</b><small></small></button></footer>
 </div>
 <div id="carte" hidden></div>
 <div id="feuille" hidden><div class="fond"></div><section role="dialog" aria-modal="true"><div id="fcorps"></div><button id="ffermer" type="button">Fermer</button></section></div>
 <div id="fin" hidden></div>
 <div id="mot" hidden></div>
-<label id="hap" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
-<script src="js/util.js"></script>
-<script src="js/etat.js"></script>
-<script src="js/textes1.js"></script>
-<script src="js/textes2.js"></script>
-<script src="js/acte1.js"></script>
-<script src="js/acte2.js"></script>
-<script src="js/inventaire.js"></script>
-<script src="js/acte3.js"></script>
-<script src="js/acte4.js"></script>
-<script src="js/acte5.js"></script>
-<script src="js/scene.js"></script>
-<script src="js/son.js"></script>
-<script src="js/sauvegarde.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/main.js"></script>
+<script src="js/util.js?v=2.0"></script>
+<script src="js/doigts.js?v=2.0"></script>
+<script src="js/etat.js?v=2.0"></script>
+<script src="js/textes1.js?v=2.0"></script>
+<script src="js/textes2.js?v=2.0"></script>
+<script src="js/acte1.js?v=2.0"></script>
+<script src="js/acte2.js?v=2.0"></script>
+<script src="js/inventaire.js?v=2.0"></script>
+<script src="js/acte3.js?v=2.0"></script>
+<script src="js/acte4.js?v=2.0"></script>
+<script src="js/acte5.js?v=2.0"></script>
+<script src="js/scene.js?v=2.0"></script>
+<script src="js/son.js?v=2.0"></script>
+<script src="js/sauvegarde.js?v=2.0"></script>
+<script src="js/ui.js?v=2.0"></script>
+<script src="js/main.js?v=2.0"></script>
+<script src="js/edition.js?v=2.0"></script>
 </body>
 </html>
